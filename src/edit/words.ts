@@ -27,8 +27,8 @@ export function reword(words: Word[], line: Line, text: string): Word[] {
 }
 
 // The words go with their clips when the shots are changed: each is found again where its moment of the clip is heard now.
-type Cut = { fps: number; shots: { item: number; from: number; start: number; frames: number; voice?: { item: number; from: number } }[] };
-const heard = (p: Cut) => p.shots.map((s) => ({ ...(s.voice ?? { item: s.item, from: s.from }), at: s.start / p.fps, long: s.frames / p.fps }));
+type Cut = { fps: number; shots: { item: number; from: number; start: number; frames: number; voice?: { item: number; from: number }; speed?: string }[] };
+const heard = (p: Cut) => p.shots.filter((s) => s.voice || !s.speed).map((s) => ({ ...(s.voice ?? { item: s.item, from: s.from }), at: s.start / p.fps, long: s.frames / p.fps }));
 export function follow(words: Word[], was: Cut, now: Cut): Word[] {
   const old = heard(was);
   const placed = words.flatMap((w) => { const mid = (w.at + w.to) / 2, s = old.find((x) => mid >= x.at && mid < x.at + x.long); return s ? [{ w, item: s.item, t: s.from + w.at - s.at }] : []; });

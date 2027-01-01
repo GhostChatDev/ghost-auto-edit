@@ -4,6 +4,7 @@ import { crop } from "./frame.ts";
 import { loudness, speech } from "./hear.ts";
 import { grey, look, mark, often, score, times, tiny } from "./measure.ts";
 import type { Item } from "./plan.ts";
+import { moved, type Move } from "./steady.ts";
 
 export type Pen = CanvasRenderingContext2D;
 export type Clip = {
@@ -90,6 +91,41 @@ export async function* pictures(c: Clip, at: Iterable<number>): AsyncGenerator<V
   const first = Math.max(0, await c.track!.getFirstTimestamp());
   yield* new VideoSampleSink(c.track!).samplesAtTimestamps([...at].map((t) => t + first));
 }
+
+// The same, last one first. A clip can only be opened forwards, so a few at a time are opened, kept as pictures, and given back turned round.
+type Seen = { displayWidth: number; displayHeight: number; draw: (pen: Pen, ...at: [number, number, number, number, number, number, number, number]) => void; close: () => void };
+const TURNED = 10;
+export async function* backwards(c: Clip, at: number[], most: number): AsyncGenerator<Seen | null> {
+  for (let n = 0; n < at.length; n += TURNED) {
+    const kept: (Seen | null)[] = [], s = Math.min(1, most / Math.max(c.width, c.height));
+    try {
+      for await (const p of pictures(c, at.slice(n, n + TURNED).reverse())) {
+        if (!p) { kept.unshift(null); continue; }
+        try {
+          const k = canvasOf(c.width * s, c.height * s), q = [k.width / p.displayWidth, k.height / p.displayHeight];
+          p.draw(k.getContext("2d")!, 0, 0, k.width, k.height);
+          kept.unshift({ displayWidth: p.displayWidth, displayHeight: p.displayHeight, draw: (pen, x, y, w, h, ...to) => pen.drawImage(k, x * q[0], y * q[1], w * q[0], h * q[1], ...to), close: () => empty(k) });
+        } finally { p.close(); }
+      }
+      yield* kept;
+    } finally { kept.forEach((k) => k?.close()); }
+  }
+}
+
+// How the camera moved from each of these pictures to the next.
+export const shake = (c: Clip, at: number[], stop: () => boolean): Promise<Move[]> => small(c, async (pen, w, h, read) => {
+  const out: Move[] = [];
+  let last: Uint8Array | undefined;
+  for await (const p of pictures(c, at)) {
+    if (stop()) { p?.close(); break; }
+    if (p) try { p.draw(pen, 0, 0, w, h); } finally { p.close(); }
+    const g = p ? read().g : last;
+    if (last && g) out.push(g === last ? { x: 0, y: 0, turn: 0 } : moved({ g: last, w, h }, { g, w, h }));
+    last = g;
+    if (out.length % 8 === 7) await new Promise((r) => setTimeout(r, 0));
+  }
+  return out;
+});
 
 // A piece of the clip's own sound, as the decoder gives it. Times count from the clip's first picture, like the pictures.
 export async function* sounds(c: Clip, from: number, to: number): AsyncGenerator<{ buffer: AudioBuffer; at: number }> {

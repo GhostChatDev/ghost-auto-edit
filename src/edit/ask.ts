@@ -3,6 +3,7 @@
 import { barsOf, CARDS, numberIn, split, type Card, type CardKind } from "./cards.ts";
 import type { Change } from "./change.ts";
 import { LOOKS, type LookId } from "./looks.ts";
+import type { Speed } from "./speed.ts";
 import { JOINS, STYLES, type Join, type StyleId } from "./styles.ts";
 import type { ForCards, Wants } from "./wants.ts";
 
@@ -110,6 +111,14 @@ export function ask(sentence: string): Asked {
   on(`no (?:voice ?-?over|narrat(?:ion|or))|(?:remove|take out) the voice ?-?over`, () => want({ say: "" }, "No voice-over"));
 
   // One shot, exactly.
+  // How time runs in a shot, before "slow" and "fast" are read as the speed of the cuts.
+  const WAYS: [Speed | "normal", string, string][] = [["slower", "(?:very|super|extra) slow(?:[- ]?mo(?:tion)?)?", "in very slow motion"], ["slow", "slow[- ]?mo(?:tion)?|half (?:the )?speed|slow(?:ed)? down", "in slow motion"], ["fast", "fast[- ]?(?:forward|motion)|double (?:the )?speed|time[- ]?lapse|sped up", "twice as fast"], ["ramp", "(?:speed )?ramp(?:s|ed|ing)?|velocity", "with a speed ramp"], ["back", "backwards?|in reverse|reversed?|rewind", "backwards"], ["still", "(?:a )?freeze(?: frame)?|frozen|stand(?:s|ing)? still", "standing still"], ["normal", "(?:at |in )?(?:the )?(?:normal|usual|real|original) speed", "at its own speed"]];
+  const paced = (speed: Speed | "normal", says: string, shot: string) => op({ do: "speed", shot: +shot, speed }, `Shot ${shot} ${says}`);
+  for (const [id, re, says] of WAYS) on(`(?:make |play |put |show |set |use |add )?(?:(?:a |the )?(?:${re})(?: (?:effect|motion))? (?:in|on|for|to|of|at) ${SHOT} ${N}|${SHOT} ${N}:? (?:is |goes |plays |runs |to |in |into |with |at )*(?:a )?(?:${re}))`, (m) => paced(id, says, m[1] || m[2]));
+  on(`slow (?:down )?${SHOT} ${N}(?: down)?`, (m) => paced("slow", "in slow motion", m[1])); on(`(?:make |play )?${SHOT} ${N} (?:much |a (?:bit|little) )?(slower|faster)`, (m) => paced(m[2] === "slower" ? "slow" : "fast", m[2] === "slower" ? "in slow motion" : "twice as fast", m[1])); on(`(?:speed|fast[- ]?forward) (?:up )?${SHOT} ${N}(?: up)?`, (m) => paced("fast", "twice as fast", m[1])); on(`(?:reverse|rewind) ${SHOT} ${N}`, (m) => paced("back", "backwards", m[1])); on(`freeze ${SHOT} ${N}`, (m) => paced("still", "standing still", m[1]));
+  const STEADY = "(?:steady|stead(?:y|ier)|stabili[sz]ed?)";
+  on(`(?:don't |do not |dont |no |un)${STEADY} ${SHOT} ${N}`, (m) => op({ do: "steady", shot: +m[1], on: false }, `Shot ${m[1]} stays as it was filmed`));
+  on(`(?:make |keep )?(?:${STEADY} ${SHOT} ${N}|${SHOT} ${N} (?:more )?${STEADY})`, (m) => { const n = m[1] || m[2]; op({ do: "steady", shot: +n }, `The shaking goes out of shot ${n}`); });
   on(`swap ${SHOT}s? ${N} (?:and|with|&) (?:${SHOT} )?${N}`, (m) => op({ do: "swap", shot: +m[1], with: +m[2] }, `Shots ${m[1]} and ${m[2]} change places`));
   on(`(?:move|put) ${SHOT} ${N} (?:to )?(?:(?:the |at the )?(start|beginning|front|first|end|last)|(?:to )?(?:${SHOT}|place|position|number) ${N})`, (m) => { const to = m[3] ? +m[3] : /end|last/.test(m[2]) ? 999 : 1; op({ do: "move", shot: +m[1], to }, `Shot ${m[1]} goes to ${m[3] ? `place ${m[3]}` : to === 1 ? "the start" : "the end"}`); });
   on(`(?:replace|change|swap) ${SHOT} ${N} (?:with|to|by|for|into) ${CLIP} ${N}(?: (?:from|at) ${T})?`, (m) => op({ do: "clip", shot: +m[1], clip: +m[2], ...(m[3] ? { from: seconds(m[3]) } : {}) }, `Shot ${m[1]} shows clip ${m[2]}${m[3] ? ` from ${m[3]}` : ""}`));
@@ -131,6 +140,13 @@ export function ask(sentence: string): Asked {
   // What is left about one shot is not for the whole film: "make shot 3 brighter" can't be done, and must not make all of it brighter.
   s = s.split(/([;,.!?\n]+| and | but )/).map((part) => { if (!new RegExp(`\\b(?:${SHOT}|${CLIP}) #?\\d`).test(part)) return part; a.unsure.push(part.trim()); return " "; }).join("");
 
+  const THEM = "(?: (?:the|my|all|these|shaky|shaking|of|whole|clips?|videos?|shots?|film|footage|hands?|camera))*";
+  on(`(?:${OFF}) (?:slow[- ]?mo(?:tion)?|speed ramps?)|(?:at )?(?:the )?(?:normal|real|original) speed`, () => want({ speed: "" }, "Everything at its own speed"));
+  on(`(?:all |everything )?(?:in |with |use |add )?(?:some )?slow[- ]?mo(?:tion)?`, () => want({ speed: "slow" }, "Videos in slow motion"));
+  on(`(?:with |use |add )?(?:some )?(?:speed|velocity)[- ]?(?:ramps?|ramping|edit|effects?)`, () => want({ speed: "ramp" }, "Shots rush in, slow down and rush out"));
+  on(`(?:${OFF}) (?:stabili[sz](?:ing|ation|er)|steadying)|don't (?:steady|stabili[sz]e)${THEM}`, () => want({ steady: false }, "Clips as they were filmed"));
+  on(`(?:make |keep )?(?:steady|stabili[sz]e|steadier|stabili[sz]ation)${THEM}|(?:${OFF}|less|fix|stop)(?: the)? (?:camera )?(?:shak(?:e|es|ing|iness)|shaky (?:camera|clips?|videos?|hands?|footage)|wobbl(?:e|ing))`, () => want({ steady: true }, "The shaking goes out of the clips"));
+  on(`(?:${OFF}|less|reduce|cut)(?: the| all)?(?: background| wind| fan| street)? (?:noise|hiss|hum)(?! reduction)|(?:with |add )?noise reduction|(?:clean|clear)(?:er)?(?: up)?(?: the| my)? (?:voices?|sound|audio|speech)`, () => want({ clean: true }, "The noise goes out from behind the voices"));
   // The whole film. First what is too much of something: the opposite is wanted.
   const HOW = "(?:bright|light|dark|fast|quick|slow|calm|warm|yellow|orange|cold|cool|blue|colou?rful|vivid|colou?red)", TOO = "(?:too|less|not (?:so|that|as|too|very))";
   on(`(?:(?:a (?:bit|little)|much|way|far|still) )?${TOO} ${HOW}(?:er)?(?:(?:,|,? and|,? or) (?:${TOO} |so |that )?${HOW}(?! colou?r|\\w))*`, (m) => {

@@ -39,7 +39,7 @@ export function FilmStep({ f, done, clips, head, hears, quick, fix, setFix, fixe
           <div className="do"><Button onClick={mend}>Change it</Button></div>
         </Ask>
       </div>
-      <div hidden={tab !== "shots"}><p className="muted">Tap a shot to move it, make it longer or show another clip.</p><Shots plan={f.plan!} clips={clips} onChange={f.edit} /></div>
+      <div hidden={tab !== "shots"}><p className="muted">Tap a shot to move it, make it longer or show another clip.</p><Shots plan={f.plan!} clips={clips} steady={f.wants.steady} onChange={f.edit} /></div>
       <div hidden={tab !== "cards"}><Cards cards={f.wants.cards} set={(cards) => f.set({ cards })} shots={f.plan!.shots.length} /></div>
       {written ? <div hidden={tab !== "captions"}><Captions words={f.words} onLine={f.reline} /></div> : null}
     </section></>}

@@ -16,7 +16,7 @@ export type Done = { url: string; film: Film; result: Result; quick: boolean; me
 export type At = { kind: "pick" } | { kind: "work"; step: Step; part: number; old: Done | null } | ({ kind: "done" } & Done);
 type Mended = { words: Word[]; plan: Plan; say: string; long?: number }; // captions put right by hand, the cut they belong to, and the voice-over they write down
 type Held = Done & { draft: Plan | null; lines: Word[] | null; cards: Card[]; end: string }; // the film while the clips are looked at again, with what was still waiting
-const CUT: (keyof Wants)[] = ["style", "seconds", "pace", "inTurn", "out", "seed"]; // these cut the film anew; the rest leaves the shots as they are
+const CUT: (keyof Wants)[] = ["style", "seconds", "pace", "speed", "inTurn", "out", "seed"]; // these cut the film anew; the rest leaves the shots as they are
 const song = (w: Wants) => (w.sound === "clips" ? "" : w.tune); // the person's own song, where it is heard: the cuts fall on its beat
 const SAID: (keyof Wants)[] = ["say", "speaker", "sound", "style"];
 const same = (a: Wants, b: Wants, keys: (keyof Wants)[]) => keys.every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k]));

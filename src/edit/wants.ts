@@ -16,6 +16,8 @@ export type Wants = {
   effects: boolean; captions: boolean;
   loud: -1 | 0 | 1; // the music quieter or louder than usual, next to the clips, the effects and the voice
   pace: -1 | 0 | 1; // slower or faster cuts than the style has
+  speed: "" | "slow" | "ramp"; // every video in slow motion, or rushing in and out of each shot
+  steady: boolean; clean: boolean; // the shaking of the hand out of the clips; the noise out from behind the voices in them
   inTurn: boolean; // the clips come in the order they were picked
   light: number; warm: number; colour: number; // -1 to 1, 0 is as the style has it; colour -1 is black and white
   out: number[]; open: number; close: number; // clips that stay out, and the one that opens or ends the film (0: the best), counted from 1
@@ -23,7 +25,7 @@ export type Wants = {
   song: number; // another number, another song for the same cut, or another part of the person's own
   seed: number; // another number, another version
 };
-export const WANTS: Wants = { style: "promo", shape: "upright", seconds: 15, words: "", end: "", look: "style", join: "style", cards: [], confetti: false, say: "", speaker: "her", sound: "music", effects: true, captions: false, loud: 0, pace: 0, inTurn: false, light: 0, warm: 0, colour: 0, out: [], open: 0, close: 0, tune: "", song: 0, seed: 1 };
+export const WANTS: Wants = { style: "promo", shape: "upright", seconds: 15, words: "", end: "", look: "style", join: "style", cards: [], confetti: false, say: "", speaker: "her", sound: "music", effects: true, captions: false, loud: 0, pace: 0, speed: "", steady: false, clean: false, inTurn: false, light: 0, warm: 0, colour: 0, out: [], open: 0, close: 0, tune: "", song: 0, seed: 1 };
 // What a sentence does to the cards that are there. gone: these go (no kind: all of that shot). to: to another shot. set: other words on them, or a new one when there is none.
 export type ForCards = { gone: { kind?: CardKind; shot?: number }[]; to: { kind: CardKind; shot: number }[]; set: { card: Omit<Card, "shot">; shot?: number }[] };
 // What a sentence asked for, laid over what was wanted before. Cards are added to those that are there; the same kind in the same shot takes its place, and there is one countdown.

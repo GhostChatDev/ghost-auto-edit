@@ -1,14 +1,15 @@
 // The edit plan: which moment, how long, in which order, as numbers. No picture is touched here, so the same plan can
 // drive this app and, later, HyperFrames on a computer. Tests: tests/edit-plan.test.ts
 import { apart, changed, score, type Look } from "./measure.ts";
+import type { Speed } from "./speed.ts";
 import { STYLES, type StyleId } from "./styles.ts";
 
 export type Span = [number, number];
 // speech: where in the clip somebody speaks (hear.ts), for the talking style.
 export type Item = { id: number; kind: "photo" | "video"; seconds: number; looks: Look[]; mark?: string; tiny?: number[]; speech?: Span[]; people?: number };
 export type Drift = "in" | "out" | "left" | "right";
-// zoom: closer than the picture needs, for a talking clip. voice: another clip is heard while this one is seen.
-export type Shot = { item: number; from: number; start: number; frames: number; across: number; down: number; drift: Drift; zoom?: number; voice?: { item: number; from: number } };
+// speed: how time runs in it, its own sound rests then; steady: the shaking out of it, or not, whatever the film has. zoom: closer than the picture needs, for a talking clip. voice: another clip is heard while this one is seen.
+export type Shot = { item: number; from: number; start: number; frames: number; across: number; down: number; drift: Drift; zoom?: number; voice?: { item: number; from: number }; speed?: Speed; steady?: boolean };
 export type Plan = { fps: number; bpm: number; frames: number; seconds: number; shots: Shot[]; hand?: true }; // hand: single shots were changed by the person
 
 const LONG = [60, 30, 15, 7.5, 3.75]; // the lengths tried, longest first
