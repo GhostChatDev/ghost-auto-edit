@@ -22,11 +22,11 @@ export async function openPage(file, { told = () => {}, signal } = {}) {
   const args = ['--headless', '--remote-debugging-pipe', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--disable-extensions', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--hide-scrollbars', '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--disable-dev-shm-usage', ...(process.getuid?.() === 0 ? ['--no-sandbox'] : []), 'about:blank'];
   const child = spawn(program, args, { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
   const waiting = new Map(), events = new Map();
-  let rest = '', n = 0, dead = null, said = '';
-  child.stderr.on('data', (d) => { said = (said + d).slice(-2000); });
+  let rest = '', n = 0, dead = null, said = '', why = '';
+  child.stderr.on('data', (d) => { said += d; why ||= /FATAL:[^\n]*?\] ([^\n]+)/.exec(said)?.[1] ?? ''; said = said.slice(-2000); }); // why: what it died of, before the long list of where
   const end = (why) => { dead ??= new Error(why); for (const w of waiting.values()) w.no(dead); waiting.clear(); };
   child.on('error', (e) => end(`Chrome didn't start: ${e.message}`));
-  child.on('exit', () => end(`Chrome stopped.${said ? ` It said: ${said.trim().split('\n').slice(-3).join(' ')}` : ''}`));
+  child.on('exit', () => end(/No usable sandbox/.test(why) ? 'Chrome stopped: this computer does not let it switch on its own protection (the sandbox). Install Google Chrome from its package, or allow unprivileged user namespaces.' : `Chrome stopped.${why ? ` It said: ${why.slice(0, 300)}` : said ? ` It said: ${said.trim().split('\n').slice(-3).join(' ')}` : ''}`));
   child.stdio[3].on('error', () => {});
   child.stdio[4].setEncoding('utf8');
   child.stdio[4].on('data', (d) => {
