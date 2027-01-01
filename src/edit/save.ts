@@ -1,5 +1,7 @@
-// Gives the finished film to the person. On a phone its own share sheet opens ("Save Video"); elsewhere it is a download.
+// Gives the finished film to the person. On an iPhone or iPad the share sheet opens, with "Save Video" in it; that item
+// is Apple's own, so everywhere else, Android too, it is a download.
 type Host = { use(name: string): Promise<{ save(o: { filename: string; data: Blob }): Promise<unknown> } | null> };
+const apple = typeof navigator !== "undefined" && (/iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)); // an iPad says it is a Mac
 export type Saved = "saved" | "closed" | "failed";
 
 export async function saveFilm(blob: Blob, name: string): Promise<Saved> {
@@ -13,7 +15,7 @@ export async function saveFilm(blob: Blob, name: string): Promise<Saved> {
       return "saved";
     }
     const file = new File([blob], name, { type: blob.type });
-    if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); return "saved"; }
+    if (apple && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); return "saved"; }
     const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: name });
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 60_000);

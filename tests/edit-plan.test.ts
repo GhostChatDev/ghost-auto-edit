@@ -54,6 +54,14 @@ test("little material makes a shorter film, never a repeated moment; next to not
   assert.equal(plan([video(1, 0.5)]), null);
   assert.equal(plan([]), null);
 });
+test("many clips get more, shorter shots, so up to 16 are in it", () => {
+  for (const [n, want] of [[11, 11], [13, 13], [16, 16], [20, 16]]) { const items = Array.from({ length: n }, (_, i) => video(i, 9)), p = plan(items)!; sound(p, items); assert.equal(new Set(p.shots.map((s) => s.item)).size, want); }
+});
+test("twenty clips of an hour are planned quickly", () => {
+  const t = performance.now();
+  assert.ok(plan(Array.from({ length: 20 }, (_, i) => video(i, 3600))));
+  assert.ok(performance.now() - t < 1500);
+});
 test("of two photos of the same thing the better one stays", () => {
   const a = "10".repeat(32), b = `01${a.slice(2)}`, c = "0110".repeat(16);
   const r = withoutTwins([photo(1, 0.2, a), photo(2, 0.8, b), photo(3, 0.5, c)]);
@@ -74,6 +82,8 @@ test("the picture always fills the canvas and never leaves its own edge, also wh
 test("words break into lines and none is lost", () => {
   assert.deepEqual(lines("  Our new   bread is here ", (l) => l.length <= 10), ["Our new", "bread is", "here"]);
   assert.deepEqual(lines("Extraordinarily good", (l) => l.length <= 5), ["Extraordinarily", "good"]);
+  assert.deepEqual(lines("Extraordinarily good", (l) => l.length <= 8, true), ["Extraord", "inarily", "good"]);
+  assert.equal(lines("海辺の一日をもう一度見たい", (l) => l.length <= 5, true).join(""), "海辺の一日をもう一度見たい");
   assert.deepEqual(lines("  ", () => true), []);
   assert.deepEqual(even("A day by the sea", (l) => l.length, 12), ["A day by", "the sea"]);
   assert.deepEqual(even("Hello", (l) => l.length, 3), ["Hello"]);

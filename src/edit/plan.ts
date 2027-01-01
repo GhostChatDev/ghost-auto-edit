@@ -1,14 +1,16 @@
 // The edit plan: which moment, how long, in which order, as numbers. No picture is touched here, so the same plan can
 // drive this app and, later, HyperFrames on a computer. Tests: tests/edit-plan.test.ts
-import { apart, score, type Look } from "./measure.ts";
+import { apart, changed, score, type Look } from "./measure.ts";
 
-export type Item = { id: number; kind: "photo" | "video"; seconds: number; looks: Look[]; mark?: string };
+export type Item = { id: number; kind: "photo" | "video"; seconds: number; looks: Look[]; mark?: string; tiny?: number[] };
 export type Drift = "in" | "out" | "left" | "right";
 export type Shot = { item: number; from: number; start: number; frames: number; across: number; down: number; drift: Drift };
 export type Plan = { fps: number; bpm: number; bars: number; frames: number; seconds: number; shots: Shot[] };
 
-// How many beats each shot lasts. Most shots first; the first that the clips can fill is taken. 8 bars are 15 seconds.
 const two = (n: number) => new Array<number>(n).fill(2); // for very short clips
+// For many clips: more, shorter shots.
+const MANY: [number, number[]][] = [[14, two(16)], [11, [4, ...two(12), 4]]];
+// How many beats each shot lasts. Most shots first; the first that the clips can fill is taken. 8 bars are 15 seconds.
 const WAYS: Record<number, number[][]> = {
   8: [[4, 2, 2, 4, 2, 2, 4, 2, 2, 4, 4], [4, 2, 2, 4, 4, 2, 2, 4, 4, 4], [4, 2, 2, 4, 4, 4, 4, 4, 4], [4, 4, 4, 4, 4, 4, 4, 4], [4, 4, 4, 8, 4, 4, 4], [4, 4, 8, 4, 4, 8], [8, 4, 4, 8, 8], [8, 8, 8, 8], [8, 8, 16], [16, 16], [32], two(16)],
   4: [[4, 2, 2, 4, 4], [4, 4, 4, 4], [4, 4, 8], [8, 8], [16], two(8)],
@@ -17,7 +19,7 @@ const WAYS: Record<number, number[][]> = {
 const edgeOf = (seconds: number) => Math.min(0.15, seconds * 0.03); // the first and last moment of a clip: a thumb on the button
 const GAP = 0.4; // two moments of one clip are at least this far apart
 const PHOTO_USES = 2, PHOTO_MOST = 4; // times, and seconds in one go
-const SAME = 9; // of 64 answers: two photos of the same thing
+const SAME = 9, OTHER = 0.05; // two photos of the same thing: at most 9 of 64 answers and a twentieth of the colours differ
 
 const noise = (seed: number, a: number, b: number) => { const x = Math.sin(seed * 127.1 + a * 311.7 + b * 74.7) * 43758.5453; return x - Math.floor(x); };
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
@@ -27,19 +29,22 @@ export function withoutTwins(items: Item[]): { keep: Item[]; twins: number[] } {
   const keep: Item[] = [], twins: number[] = [];
   const best = (i: Item) => Math.max(0, ...i.looks.map(score));
   for (const i of items) {
-    const n = i.kind === "photo" && i.mark ? keep.findIndex((k) => k.kind === "photo" && k.mark && apart(k.mark, i.mark!) <= SAME) : -1;
+    const n = i.kind === "photo" && i.mark ? keep.findIndex((k) => k.kind === "photo" && k.mark && apart(k.mark, i.mark!) <= SAME && (!k.tiny || !i.tiny || changed(k.tiny, i.tiny) <= OTHER)) : -1;
     if (n < 0) keep.push(i);
     else if (best(i) > best(keep[n])) { twins.push(keep[n].id); keep[n] = i; } else twins.push(i.id);
   }
   return { keep, twins };
 }
 
+const known = new WeakMap<Look, number>(); // each moment is asked for often, its score worked out once
+const points = (l: Look) => { let s = known.get(l); if (s === undefined) known.set(l, (s = score(l))); return s; };
+
 type Moment = { from: number; worth: number; across: number; down: number };
 type Used = { times: number; spans: [number, number][] };
 
 // The best free stretch of this length in a clip.
 function moment(item: Item, seconds: number, used: Used, seed: number, calm: boolean): Moment | null {
-  const worth = (ls: Look[]) => mean(ls.map(score)) * 0.7 + Math.min(...ls.map(score)) * 0.3 - (calm ? 0.25 * mean(ls.map((l) => l.move)) : 0);
+  const worth = (ls: Look[]) => mean(ls.map(points)) * 0.7 + Math.min(...ls.map(points)) * 0.3 - (calm ? 0.25 * mean(ls.map((l) => l.move)) : 0);
   if (item.kind === "photo") {
     if (used.times >= PHOTO_USES || seconds > PHOTO_MOST || !item.looks.length) return null;
     const l = item.looks[0];
@@ -49,8 +54,9 @@ function moment(item: Item, seconds: number, used: Used, seed: number, calm: boo
   const holds = (a: number, b: number) => Math.max(0, Math.floor((b - a + GAP + 1e-6) / (seconds + GAP))); // how many such shots fit between
   const edge = edgeOf(item.seconds), walls = [edge - GAP, ...used.spans.flat(), item.seconds - edge + GAP].sort((a, b) => a - b);
   const last = item.seconds - edge - seconds;
-  for (let n = 0; edge + n * 0.25 <= last + 1e-6; n++) {
-    const from = edge + n * 0.25, to = from + seconds;
+  const step = Math.max(0.25, item.seconds / 200); // an hour-long clip is not tried at 14,000 places
+  for (let n = 0; edge + n * step <= last + 1e-6; n++) {
+    const from = edge + n * step, to = from + seconds;
     if (used.spans.some(([a, b]) => from < b + GAP && to > a - GAP)) continue;
     let ls = item.looks.filter((l) => l.at >= from && l.at <= to);
     if (!ls.length) ls = [...item.looks].sort((a, b) => Math.abs(a.at - (from + to) / 2) - Math.abs(b.at - (from + to) / 2)).slice(0, 1);
@@ -85,7 +91,7 @@ function fill(items: Item[], beats: number[], beat: number, seed: number): (Mome
 // null: there isn't enough to fill even 2 bars (3.75 seconds). bars: the longest film wanted.
 export function makePlan(items: Item[], o: { bpm: number; fps?: number; seed?: number; bars?: number }): Plan | null {
   const { bpm, fps = 30, seed = 1 } = o, beat = 60 / bpm, { keep } = withoutTwins(items);
-  for (const bars of [8, 4, 2]) if (bars <= (o.bars ?? 8)) for (const beats of WAYS[bars]) {
+  for (const bars of [8, 4, 2]) if (bars <= (o.bars ?? 8)) for (const beats of [...(bars === 8 ? MANY.filter(([n]) => keep.length > n).map(([, way]) => way) : []), ...WAYS[bars]]) {
     const got = keep.length ? fill(keep, beats, beat, seed) : null;
     if (!got) continue;
     const frame = (b: number) => Math.round(b * beat * fps), frames = frame(bars * 4);

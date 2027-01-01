@@ -11,3 +11,4 @@ Made by ffmpeg 6 and Pillow from test patterns; nobody is in them.
 | turned.jpg | a photo with a turn flag |
 | hevc10.mov | HEVC with 10 bits, as iPhones film: not every browser opens it |
 | broken.mp4 | not a video |
+| short.mp4 | 1.4 seconds: opens, but is too little for a film |

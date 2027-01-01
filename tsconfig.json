@@ -19,7 +19,7 @@
       "node"
     ]
   },
-  "exclude": ["dist", "dist-page", ".build"],
+  "exclude": ["dist", ".build"],
   "include": [
     "src",
     "page",

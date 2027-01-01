@@ -8,5 +8,5 @@ export const APP: { name: string; idea: string; style: string; template: string;
   style: "neon",
   template: "focus",
   showKit: false,
-  ownerLink: false,
+  ownerLink: true,
 };

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { apart, grey, look, mark, score, times } from "../src/edit/measure.ts";
+import { apart, changed, grey, look, mark, score, times, tiny } from "../src/edit/measure.ts";
 
 const W = 96, H = 64;
 const pic = (f: (x: number, y: number) => number) => Uint8Array.from({ length: W * H }, (_, i) => f(i % W, Math.floor(i / W)));
@@ -30,6 +30,14 @@ test("two photos of the same thing have nearly the same mark, others don't", () 
   const hill = (x: number, y: number) => 128 + 90 * Math.sin(x / 9) * Math.cos(y / 11), a = mark(pic(hill), W, H);
   assert.ok(apart(a, mark(pic((x, y) => hill(x + 1, y) + 8), W, H)) <= 9);
   assert.ok(apart(a, mark(pic((x, y) => hill(x * 2 + 20, y * 0.4)), W, H)) > 20);
+});
+test("two products on the same white ground are not the same photo; the same one a little lighter is", () => {
+  const shop = (inside: (x: number, y: number) => boolean, c: number[], plus = 0) => Uint8ClampedArray.from({ length: W * H * 4 }, (_, i) => { const d = i >> 2, x = d % W, y = Math.floor(d / W); return i % 4 === 3 ? 255 : (inside(x, y) ? c[i % 4] : 245) + plus; });
+  const ball = (x: number, y: number) => (x - 48) ** 2 + (y - 32) ** 2 < 180, mug = (x: number, y: number) => x > 36 && x < 60 && y > 20 && y < 46;
+  const t = (p: Uint8ClampedArray) => tiny(p, W, H);
+  assert.ok(changed(t(shop(ball, [200, 40, 40])), t(shop(mug, [30, 90, 160]))) > 0.05);
+  assert.ok(changed(t(shop(ball, [200, 40, 40])), t(shop(ball, [30, 90, 160]))) > 0.05);
+  assert.equal(changed(t(shop(ball, [200, 40, 40])), t(shop(ball, [200, 40, 40], 8))), 0);
 });
 test("looks every half second, 40 times at most, always inside the clip", () => {
   assert.equal(times(5).length, 10);

@@ -1,6 +1,7 @@
 // Opens the person's own files, on their device. Reading only: a file is never written, and never sent anywhere.
 import { ALL_FORMATS, BlobSource, Input, VideoSampleSink, type InputVideoTrack, type VideoSample } from "mediabunny";
-import { grey, look, mark, score, times } from "./measure.ts";
+import { crop } from "./frame.ts";
+import { grey, look, mark, score, times, tiny } from "./measure.ts";
 import type { Item } from "./plan.ts";
 
 export type Pen = CanvasRenderingContext2D;
@@ -8,33 +9,52 @@ export type Clip = {
   id: number; name: string; kind: "photo" | "video"; width: number; height: number; seconds: number;
   about: string; // for the result: what kind of file it is
   thumb: string; track?: InputVideoTrack;
-  load?: (edge: number) => Promise<ImageBitmap>; // a photo, no longer than this on its long side; the caller closes it
+  load?: (w: number, h: number, across: number, down: number) => Promise<Photo>; // a photo for a film of this size; the caller closes it
+  item?: Item; // what measuring found
   close: () => void;
 };
+export type Photo = { picture: HTMLCanvasElement; across: number; down: number; close: () => void };
 export type Bad = { id: number; name: string; why: string };
 export const isBad = (c: Clip | Bad): c is Bad => "why" in c;
 
-export const PHOTO_EDGE = 2600; // dots: enough for the film and its slow zoom
+// What shows through a see-through picture (a product cut out of its background).
+export const PAPER = "#f3f1f7";
+export const paper = (pen: Pen, w: number, h: number) => { pen.fillStyle = PAPER; pen.fillRect(0, 0, w, h); };
+const canvasOf = (w: number, h: number) => Object.assign(document.createElement("canvas"), { width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h)) });
+const empty = (c: HTMLCanvasElement) => { c.width = c.height = 0; }; // gives an iPhone its memory back at once
+const SHORTEST = 1;
 const isPhoto = (f: File) => f.type.startsWith("image/") || /\.(jpe?g|png|webp|gif|heic|heif|avif)$/i.test(f.name);
 
 // A little picture for the list, as a data address.
 function thumb(w: number, h: number, draw: (pen: Pen, w: number, h: number) => void): string {
-  const s = 200 / Math.min(w, h), c = Object.assign(document.createElement("canvas"), { width: Math.round(w * s), height: Math.round(h * s) });
-  draw(c.getContext("2d")!, c.width, c.height);
-  return c.toDataURL("image/jpeg", 0.8);
+  const s = Math.min(200 / Math.min(w, h), 800 / Math.max(w, h)), c = canvasOf(w * s, h * s), pen = c.getContext("2d")!;
+  paper(pen, c.width, c.height);
+  draw(pen, c.width, c.height);
+  const url = c.toDataURL("image/jpeg", 0.8);
+  empty(c);
+  return url;
 }
 
-// A photo is opened only while it is needed: twenty big ones at once would fill a phone's memory.
+// A photo is opened only while it is needed: twenty big ones at once would fill a phone's memory. What is kept is the
+// part a shot needs, as big as the film needs it: of a panorama only the piece around its details.
 async function openPhoto(f: File, id: number): Promise<Clip> {
-  const load = async (edge: number) => {
-    const whole = await createImageBitmap(f, { imageOrientation: "from-image" }), s = edge / Math.max(whole.width, whole.height);
-    if (s >= 1) return whole;
-    try { return await createImageBitmap(whole, { resizeWidth: Math.max(1, Math.round(whole.width * s)), resizeHeight: Math.max(1, Math.round(whole.height * s)), resizeQuality: "high" }); } finally { whole.close(); }
+  const whole = () => createImageBitmap(f, { imageOrientation: "from-image" });
+  const load = async (w: number, h: number, across: number, down: number): Promise<Photo> => {
+    const p = await whole();
+    try {
+      const fit = Math.max(w / p.width, h / p.height), b = crop(p.width, p.height, Math.min(p.width * fit, w * 1.5), Math.min(p.height * fit, h * 1.5), across, down), s = Math.min(1, fit * 1.18), c = canvasOf(b.w * s, b.h * s), pen = c.getContext("2d")!;
+      paper(pen, c.width, c.height);
+      pen.imageSmoothingQuality = "high";
+      pen.drawImage(p, b.x, b.y, b.w, b.h, 0, 0, c.width, c.height);
+      return { picture: c, across: (across * p.width - b.x) / b.w, down: (down * p.height - b.y) / b.h, close: () => empty(c) };
+    } finally { p.close(); }
   };
-  const p = await createImageBitmap(f, { imageOrientation: "from-image" }), { width, height } = p;
-  const small = thumb(width, height, (pen, w, h) => pen.drawImage(p, 0, 0, w, h));
-  p.close();
-  return { id, name: f.name, kind: "photo", width, height, seconds: 0, about: `photo ${width}x${height}`, thumb: small, load, close: () => {} };
+  const p = await whole(), { width, height } = p;
+  try {
+    const clip: Clip = { id, name: f.name, kind: "photo", width, height, seconds: 0, about: `photo ${width}x${height}`, thumb: thumb(width, height, (pen, w, h) => pen.drawImage(p, 0, 0, w, h)), load, close: () => {} };
+    small(clip, (pen, w, h, read) => { pen.drawImage(p, 0, 0, w, h); const { rgba, g } = read(); clip.item = { id, kind: "photo", seconds: 0, looks: [look(g, w, h)], mark: mark(g, w, h), tiny: tiny(rgba, w, h) }; });
+    return clip;
+  } finally { p.close(); }
 }
 
 async function openVideo(f: File, id: number): Promise<Clip | Bad> {
@@ -44,6 +64,7 @@ async function openVideo(f: File, id: number): Promise<Clip | Bad> {
     if (!track) return bad("There is no picture in this file.");
     if (!(await track.canDecode())) return bad("This phone or browser can't open this kind of video.");
     const [width, height, end, first, codec, hdr] = await Promise.all([track.getDisplayWidth(), track.getDisplayHeight(), track.computeDuration(), track.getFirstTimestamp(), track.getCodecParameterString(), track.hasHighDynamicRange()]);
+    if (end - Math.max(0, first) < SHORTEST) return bad("This clip is shorter than one second, too short to use.");
     const clip: Clip = { id, name: f.name, kind: "video", width, height, seconds: end - Math.max(0, first), about: `${codec ?? "video"} ${width}x${height} ${end.toFixed(1)}s${hdr ? " HDR" : ""}`, thumb: "", track, close: () => input.dispose() };
     // The little picture: the best of three, so a clip that starts in the dark doesn't show as a black square.
     let best = -1;
@@ -68,33 +89,34 @@ export async function* pictures(c: Clip, at: Iterable<number>): AsyncGenerator<V
   yield* new VideoSampleSink(c.track!).samplesAtTimestamps([...at].map((t) => t + first));
 }
 
+// A canvas of about 96 dots to measure on.
 const SMALL = 96;
-export async function measure(c: Clip, stop: () => boolean): Promise<Item> {
-  const w = c.width >= c.height ? SMALL : Math.max(16, Math.round((SMALL * c.width) / c.height)), h = c.width >= c.height ? Math.max(16, Math.round((SMALL * c.height) / c.width)) : SMALL;
-  const canvas = Object.assign(document.createElement("canvas"), { width: w, height: h }), pen = canvas.getContext("2d", { willReadFrequently: true })!;
+type Read = () => { rgba: Uint8ClampedArray; g: Uint8Array };
+function small<T>(c: { width: number; height: number }, job: (pen: Pen, w: number, h: number, read: Read) => T): T {
+  const s = SMALL / Math.max(c.width, c.height), canvas = canvasOf(Math.max(16, c.width * s), Math.max(16, c.height * s)), { width: w, height: h } = canvas, pen = canvas.getContext("2d", { willReadFrequently: true })!;
+  paper(pen, w, h);
   pen.imageSmoothingQuality = "high";
-  const read = () => grey(pen.getImageData(0, 0, w, h).data);
+  return job(pen, w, h, () => { const rgba = pen.getImageData(0, 0, w, h).data; return { rgba, g: grey(rgba) }; });
+}
+
+// Once for each clip: another version doesn't look at everything again.
+export async function measure(c: Clip, stop: () => boolean): Promise<Item> {
+  if (c.item) return c.item;
   const item: Item = { id: c.id, kind: c.kind, seconds: c.seconds, looks: [] };
-  if (c.load) {
-    const p = await c.load(SMALL * 4);
-    pen.drawImage(p, 0, 0, w, h);
-    p.close();
-    const g = read();
-    return { ...item, looks: [look(g, w, h)], mark: mark(g, w, h) };
-  }
   // Movement is measured between two pictures a fifteenth of a second apart, so a slow and a long clip are judged alike.
   const at = times(c.seconds), pairs = at.flatMap((t) => [Math.max(0, t - 1 / 15), t]);
-  let n = 0, before: Uint8Array | undefined;
-  for await (const p of pictures(c, pairs)) {
-    if (stop()) { p?.close(); break; }
-    if (p) {
-      p.draw(pen, 0, 0, w, h);
-      p.close();
-      const g = read();
-      if (n % 2) item.looks.push(look(g, w, h, at[(n - 1) / 2], before)); else before = g;
+  await small(c, async (pen, w, h, read) => {
+    let n = 0, before: Uint8Array | undefined;
+    for await (const p of pictures(c, pairs)) {
+      if (stop()) { p?.close(); return; }
+      if (p) {
+        try { p.draw(pen, 0, 0, w, h); } finally { p.close(); }
+        const { g } = read();
+        if (n % 2) item.looks.push(look(g, w, h, at[(n - 1) / 2], before)); else before = g;
+      }
+      n++;
     }
-    n++;
-  }
-  canvas.width = canvas.height = 0; // gives an iPhone its memory back at once
+    c.item = item;
+  });
   return item;
 }

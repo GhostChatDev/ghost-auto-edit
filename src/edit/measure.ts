@@ -48,6 +48,23 @@ export function mark(g: Uint8Array, w: number, h: number): string {
 }
 export const apart = (a: string, b: string) => [...a].reduce((n, c, i) => n + (c === b[i] ? 0 : 1), 0);
 
+// The picture as 12 x 12 colours. Two different things on the same white ground have nearly the same mark; here they differ.
+export function tiny(rgba: ArrayLike<number>, w: number, h: number): number[] {
+  const out = new Array<number>(432).fill(0), many = new Array<number>(144).fill(0);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const c = Math.floor((y * 12) / h) * 12 + Math.floor((x * 12) / w), i = (y * w + x) * 4;
+    many[c]++;
+    for (let k = 0; k < 3; k++) out[c * 3 + k] += rgba[i + k];
+  }
+  return out.map((v, i) => v / Math.max(1, many[Math.floor(i / 3)]));
+}
+// How much of the picture has another colour, 0 to 1.
+export function changed(a: number[], b: number[]): number {
+  let n = 0;
+  for (let c = 0; c < a.length; c += 3) if (Math.max(Math.abs(a[c] - b[c]), Math.abs(a[c + 1] - b[c + 1]), Math.abs(a[c + 2] - b[c + 2])) > 20) n++;
+  return n / (a.length / 3);
+}
+
 // Which of these times to look at: every half second, 40 at most, never the very first or last moment.
 export function times(seconds: number, most = 40): number[] {
   const n = Math.min(most, Math.max(1, Math.floor(seconds / 0.5)));

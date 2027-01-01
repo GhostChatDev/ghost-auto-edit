@@ -22,18 +22,25 @@ export function camera(shot: Pick<Shot, "frames" | "across" | "down"> & { drift:
   return { zoom: zoom + land, across: shot.across + side * 0.07 * (t - 0.5) * 2, down: shot.down };
 }
 
-// The words at the start: lines that fit the width and stay clear of where phones put their buttons.
-export function lines(words: string, fits: (line: string) => boolean): string[] {
+// The words at the start: lines that fit the width. split: a word wider than the room (an address, or a language
+// written without spaces) is cut between its letters; without it such a word gets a line of its own.
+const letters = (w: string) => (typeof Intl !== "undefined" && "Segmenter" in Intl ? [...new Intl.Segmenter().segment(w)].map((x) => x.segment) : [...w]);
+export function lines(words: string, fits: (line: string) => boolean, split = false): string[] {
   const out: string[] = [];
   for (const w of words.trim().split(/\s+/).filter(Boolean)) {
     const next = out.length ? `${out[out.length - 1]} ${w}` : w;
-    if (out.length && fits(next)) out[out.length - 1] = next; else out.push(w);
+    if (out.length && fits(next)) { out[out.length - 1] = next; continue; }
+    if (!split || fits(w)) { out.push(w); continue; }
+    let row = "";
+    for (const l of letters(w)) if (row && !fits(row + l)) { out.push(row); row = l; } else row += l;
+    out.push(row);
   }
   return out;
 }
 // The same number of lines, as even as they get: no single word left alone at the end when it can be helped.
-export function even(words: string, width: (line: string) => number, room: number): string[] {
-  let rows = lines(words, (l) => width(l) <= room);
+export function even(words: string, width: (line: string) => number, room: number, split = false): string[] {
+  let rows = lines(words, (l) => width(l) <= room, split);
+  if (split) return rows;
   for (let r = room; r > room * 0.4; r -= room * 0.03) { const next = lines(words, (l) => width(l) <= r); if (next.length > rows.length) break; rows = next; }
   return rows;
 }

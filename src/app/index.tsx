@@ -21,13 +21,22 @@ type At = { kind: "pick" } | { kind: "work"; step: Step; part: number } | { kind
 
 export default function AutoEdit() {
   const [clips, setClips] = useState<Clip[]>([]), [bad, setBad] = useState<Bad[]>([]), [opening, setOpening] = useState(0);
-  const [shape, setShape] = useState<Shape>("upright"), [words, setWords] = useState(""), [at, setAt] = useState<At>({ kind: "pick" }), [wrong, setWrong] = useState("");
-  const seed = useRef(1), next = useRef(1), canvas = useRef<HTMLCanvasElement>(null), stop = useRef<AbortController | null>(null), head = useRef<HTMLHeadingElement>(null);
+  const [shape, setShape] = useState<Shape>("upright"), [words, setWords] = useState(""), [at, setAt] = useState<At>({ kind: "pick" }), [wrong, setWrong] = useState(""), [saving, setSaving] = useState(false);
+  const busy = useRef(false), seed = useRef(1), next = useRef(1), canvas = useRef<HTMLCanvasElement>(null), stop = useRef<AbortController | null>(null), head = useRef<HTMLHeadingElement>(null);
   const { say, toast } = useToast();
   useEffect(() => () => stop.current?.abort(), []);
-  useEffect(() => { if (at.kind === "done") { const { url } = at; head.current?.focus(); return () => URL.revokeObjectURL(url); } }, [at]);
+  useEffect(() => { if (at.kind === "done") { const { url } = at; return () => URL.revokeObjectURL(url); } }, [at]);
+  const was = useRef(at.kind);
+  useEffect(() => { if (was.current !== at.kind) head.current?.focus({ preventScroll: true }); was.current = at.kind; }, [at.kind]); // the button that was pressed is gone
 
-  const add = async (files: File[]) => {
+  // One at a time: a second tap while files are opening does nothing.
+  const add = async (from: File[] | (() => Promise<File[]>)) => {
+    if (busy.current) return;
+    busy.current = true;
+    setOpening(Array.isArray(from) ? from.length : 5);
+    try { await take(Array.isArray(from) ? from : await from()); } catch { setWrong("The pictures couldn't be opened here. Try your own."); } finally { busy.current = false; setOpening(0); }
+  };
+  const take = async (files: File[]) => {
     const room = Math.max(0, MOST - clips.length), some = files.slice(0, room);
     if (files.length > room) say(`${MOST} is the most for one film. The rest stayed out.`);
     setBad([]); setWrong("");
@@ -36,7 +45,6 @@ export default function AutoEdit() {
       const c = await open(f, next.current++);
       if (isBad(c)) setBad((b) => [...b, c]); else setClips((cs) => [...cs, c]);
     }
-    setOpening(0);
   };
   const drop = (c: Clip) => { c.close(); setClips((cs) => cs.filter((x) => x !== c)); };
   const go = async (again = false) => {
@@ -44,7 +52,11 @@ export default function AutoEdit() {
     const control = (stop.current = new AbortController());
     setWrong(""); setAt({ kind: "work", step: "look", part: 0 });
     window.scrollTo({ top: 0 });
-    const awake = await navigator.wakeLock?.request("screen").catch(() => null);
+    // The screen stays on; a phone drops that when the page is left for a moment, so it is asked for again on return.
+    let awake: WakeLockSentinel | null | undefined;
+    const stay = async () => { if (document.visibilityState === "visible") awake = await navigator.wakeLock?.request("screen").catch(() => null); };
+    await stay();
+    document.addEventListener("visibilitychange", stay);
     try {
       const font = getComputedStyle(document.body).fontFamily;
       await document.fonts.load(`700 60px ${font}`, words || "A").catch(() => []);
@@ -54,10 +66,12 @@ export default function AutoEdit() {
     } catch (e) {
       setAt({ kind: "pick" });
       if (!control.signal.aborted) setWrong(e instanceof Trouble ? e.message : `The film stopped halfway (${(e as Error).message}). Try fewer or shorter clips.`);
-    } finally { void awake?.release().catch(() => {}); }
+    } finally { document.removeEventListener("visibilitychange", stay); void awake?.release().catch(() => {}); }
   };
   const save = async (film: Film) => {
+    setSaving(true);
     const r = await saveFilm(film.blob, `auto-edit-${seed.current}.mp4`);
+    setSaving(false);
     if (r !== "closed") say(r === "saved" ? "Your film is on its way to this device." : "This page isn't allowed to save files. Open the app in Safari or Chrome.");
   };
   const copy = (r: Result) => navigator.clipboard.writeText(asText(r, navigator.userAgent)).then(() => say("Copied."), () => say("Copying didn't work here. A screenshot is fine too."));
@@ -82,19 +96,19 @@ export default function AutoEdit() {
 
         <section className="ae-side">
           {at.kind === "pick" && empty ? <>
-            <h1>Your clips in. A film out.</h1>
+            <h1 ref={head} tabIndex={-1}>Your clips in. A film out.</h1>
             <p>Pick about five photos and videos. The app finds the best moments, cuts them on the beat and adds music.</p>
-            <div className="do">{picker("Pick photos and videos", true)}<Button kind="ghost" onClick={() => void examples().then(add)}>Try with examples</Button></div>
+            <div className="do">{picker("Pick photos and videos", true)}<Button kind="ghost" onClick={() => void add(examples)}>Try with examples</Button></div>
             <p className="muted">They stay on this device. Nothing is uploaded.</p>
           </> : null}
           {at.kind === "pick" && !empty ? <>
-            <h1>{clips.length} {clips.length === 1 ? "clip" : "clips"} ready</h1>
+            <h1 ref={head} tabIndex={-1}>{clips.length} {clips.length === 1 ? "clip" : "clips"} ready</h1>
             <Choice label="Shape of the film" options={SHAPES} value={shape} onChange={setShape} />
             <Field label="Words at the start" hint="You can leave this empty." maxLength={60} placeholder="A day by the sea" value={words} onChange={(e) => setWords(e.target.value)} />
             <div className="do"><Button kind="primary" disabled={!clips.length || opening > 0} onClick={() => void go()}><Clapperboard size={18} aria-hidden="true" /> Make my film</Button>{picker("Add more", false)}</div>
           </> : null}
           {working ? <>
-            <h1 role="status">{SAYS[at.step]}</h1>
+            <h1 ref={head} tabIndex={-1} aria-live="polite">{SAYS[at.step]}</h1>
             <Meter label="Done" value={Math.round(overall(at.step, at.part) * 100)} max={100} />
             <p className="muted">Keep this page open until it's done.</p>
             <div className="do"><Button onClick={() => stop.current?.abort()}><Square size={16} aria-hidden="true" /> Stop</Button></div>
@@ -102,11 +116,12 @@ export default function AutoEdit() {
           {at.kind === "done" ? <>
             <h1 ref={head} tabIndex={-1}>Your film is ready</h1>
             {at.film.plan.bars < 8 ? <p>It is {Math.round(at.film.plan.seconds)} seconds long, because there wasn't enough for 15. More or longer clips make it longer.</p> : null}
-            <div className="do"><Button kind="primary" onClick={() => void save(at.film)}><Download size={18} aria-hidden="true" /> Save</Button><Button onClick={() => void go(true)}><Shuffle size={18} aria-hidden="true" /> Another version</Button><Button kind="ghost" onClick={() => setAt({ kind: "pick" })}>Change clips</Button></div>
+            {at.film.left ? <p>{at.film.left === 1 ? "One clip isn't" : `${at.film.left} clips aren't`} in it: nearly the same as another, too short, or there was no room left.</p> : null}
+            <div className="do"><Button kind="primary" disabled={saving} onClick={() => void save(at.film)}><Download size={18} aria-hidden="true" /> {saving ? "Saving" : "Save"}</Button><Button onClick={() => void go(true)}><Shuffle size={18} aria-hidden="true" /> Another version</Button><Button kind="ghost" onClick={() => setAt({ kind: "pick" })}>Change clips</Button></div>
             <section className="ae-result" aria-label="Test result"><h2>Test result</h2><dl>{rows(at.result).map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl><Button onClick={() => void copy(at.result)}><Copy size={16} aria-hidden="true" /> Copy the result</Button></section>
           </> : null}
           {wrong ? <p className="ae-wrong" role="alert">{wrong}</p> : null}
-          {bad.length && at.kind === "pick" ? <ul className="ae-wrong" role="alert">{bad.map((b) => <li key={b.id}><strong>{b.name}</strong> {b.why}</li>)}</ul> : null}
+          {bad.length && at.kind === "pick" ? <div className="ae-wrong" role="alert"><ul>{bad.map((b) => <li key={b.id}><strong>{b.name}</strong> {b.why}</li>)}</ul></div> : null}
         </section>
       </main>
       {toast}
