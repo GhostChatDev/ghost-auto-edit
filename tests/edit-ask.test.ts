@@ -106,3 +106,12 @@ test("words without quotes, when it is plain which are meant", () => {
   assert.deepEqual(ask('Title "Price 5 dollars"').wants, { words: "Price 5 dollars" });
   assert.deepEqual(ask("Move the price to shot 4").to, [{ kind: "price", shot: 4 }]);
 });
+test("a countdown's seconds, points in quotes, and words that are no titles", () => {
+  const cards = (t: string) => { const a = ask(t); assert.equal(a.wants.seconds, undefined, t); return a.wants.cards; };
+  for (const t of ["3 second countdown", "Count down 3 seconds"]) assert.deepEqual(cards(t), [{ kind: "count", from: 3, shot: 0 }], t);
+  assert.deepEqual(cards('5 second countdown to "Launch"'), [{ kind: "count", from: 5, text: "Launch", shot: 0 }]);
+  assert.deepEqual(cards('Points "Milk" and "Eggs"'), [{ kind: "points", items: ["Milk", "Eggs"], shot: 0 }]); assert.deepEqual(cards('Points "Shopping" "Milk, Eggs"'), [{ kind: "points", text: "Shopping", items: ["Milk", "Eggs"], shot: 0 }]);
+  assert.match(ask('Points "A, B, C, D, E, F"').unsure.join(), /E, F/);
+  for (const t of ["Start with 2 photos", "Start with 3 seconds of music", "Show the title 3 seconds", "Start with Slow cuts"]) assert.equal(ask(t).wants.words, undefined, t);
+  means("End with Order now 15 seconds", { end: "Order now", seconds: 15 }); assert.equal(ask("Points: shot 2 is too long, make it shorter").wants.cards, undefined);
+});

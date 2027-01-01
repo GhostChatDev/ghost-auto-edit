@@ -66,7 +66,7 @@ export function change(p: Plan, clips: Item[], c: Change, seed = 1): Plan | stri
 }
 
 // Several changes said at once: every shot number is the one the person sees now, before any of them is made.
-// now: where each of those shots is afterwards, 0 when it went out; the cards go along with it.
+// now: where each of those shots is afterwards, 0 when it went out, a number no shot had stays; the cards go along with it.
 export function changeAll(p: Plan, clips: Item[], all: Change[], seed = 1): { plan: Plan; notes: string[]; now: (shot: number) => number } {
   const notes: string[] = [], tagged = p.shots.map((s, i) => ({ ...s, was: i + 1 })); // the tag goes along with its shot
   let plan: Plan = { ...p, shots: tagged };
@@ -79,7 +79,7 @@ export function changeAll(p: Plan, clips: Item[], all: Change[], seed = 1): { pl
   }
   const places = (plan.shots as typeof tagged).map((s) => s.was);
   if (all.every((c) => c.do === "open" || c.do === "close") && !p.hand) delete plan.hand; // the first and the last clip are kept in the wants
-  return { plan: { ...plan, shots: (plan.shots as typeof tagged).map(({ was: _, ...s }) => s) }, notes, now: (shot) => places.indexOf(shot) + 1 };
+  return { plan: { ...plan, shots: (plan.shots as typeof tagged).map(({ was: _, ...s }) => s) }, notes, now: (shot) => (shot >= 1 && shot <= p.shots.length ? places.indexOf(shot) + 1 : shot) };
 }
 
 // A cut list written by hand, or by an AI through the studio: exactly these parts of these clips, one after the other.

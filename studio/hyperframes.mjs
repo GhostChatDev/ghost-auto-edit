@@ -7,12 +7,20 @@ import { fileURLToPath } from 'node:url';
 import { STYLES, captionLines, cardsOf, endAt, lookOf, titleFor } from './engine/brain.mjs';
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const FONT = { '"Archivo Black"': 'archivo-black-latin-400-normal', Fraunces: 'fraunces-latin-600-normal', '"Baloo 2"': 'baloo-2-latin-700-normal', '"Space Grotesk"': 'space-grotesk-latin-700-normal', '"Inter"': 'inter-latin-800-normal', '"Source Serif 4"': 'source-serif-4-latin-700-normal' };
+const FONT = { '"Archivo Black"': 'archivo-black-latin-400-normal', '"Fraunces"': 'fraunces-latin-600-normal', '"Baloo 2"': 'baloo-2-latin-700-normal', '"Space Grotesk"': 'space-grotesk-latin-700-normal', '"Inter"': 'inter-latin-800-normal', '"Source Serif 4"': 'source-serif-4-latin-700-normal' };
 export const fontOf = (look) => Object.entries(FONT).find(([name]) => look.font.startsWith(name));
 const r3 = (x) => +x.toFixed(3);
 
+// As large as the look has it, and smaller until the longest word and all lines fit into the place of the title.
+const sizeOf = (texts, look, W, H) => {
+  const wide = /Black/.test(look.font) ? (look.caps ? 0.86 : 0.72) : look.caps ? 0.76 : 0.64, room = W * 0.8, high = H * (H > W * 1.5 ? 0.4 : 0.5);
+  const fits = (px) => texts.every((t) => { let lines = 1, x = 0; for (const word of t.trim().split(/\s+/)) { const w = word.length * wide * px; if (w > room) return false; if (x && x + w + px * 0.3 > room) { lines++; x = w; } else x += (x ? px * 0.3 : 0) + w; } return lines * px * 1.12 <= high; });
+  let px = Math.round(Math.min(W, H) * look.size);
+  while (px > 18 && !fits(px)) px = Math.floor(px * 0.96);
+  return px;
+};
 export function page(m, names, places) {
-  const { plan, wants, said = [], width: W, height: H } = m, look = lookOf(wants.style, wants.look), dressed = wants.look !== 'style', font = fontOf(look)[0], middle = STYLES[wants.style].words.place === 'middle', { placed } = cardsOf(plan, wants), fps = plan.fps, tall = H > W * 1.5, longest = Math.max(...`${wants.words} ${wants.end}`.split(/\s+/).map((w) => w.length)), px = Math.round(Math.min(W, H) * look.size * (longest > 9 ? 9 / longest : 1)), ends = wants.end.trim() ? endAt(plan) : Infinity, moves = [];
+  const { plan, wants, said = [], width: W, height: H } = m, look = lookOf(wants.style, wants.look), dressed = wants.look !== 'style', font = fontOf(look)[0], middle = STYLES[wants.style].words.place === 'middle', { placed } = cardsOf(plan, wants), fps = plan.fps, tall = H > W * 1.5, px = sizeOf([wants.words, wants.end], look, W, H), ends = wants.end.trim() ? endAt(plan) : Infinity, moves = [];
   const shots = plan.shots.map((s, i) => {
     const p = places[i], id = `shot-${i + 1}`, a = r3(s.start / fps), long = r3((s.start + s.frames) / fps - a), at = `data-start="${a}" data-duration="${long}" data-track-index="0"`, src = `assets/${names[s.item - 1]}`, [first, ...then] = p.at;
     moves.push(`tl.set("#${id}-in", { x: ${first.x}, y: ${first.y}, scale: ${first.scale} }, ${a});`);
@@ -79,5 +87,5 @@ export function project(m, files, places, to, { copy }) {
   copy(ours('cards.js'), join(to, 'assets/cards.js'));
   writeFileSync(join(to, 'index.html'), page(m, names, places));
   writeFileSync(join(to, 'hyperframes.json'), `${JSON.stringify({ paths: { blocks: 'compositions', components: 'compositions/components', assets: 'assets' } }, null, 2)}\n`);
-  return `Wrote a HyperFrames project: ${to}/index.html, ${m.plan.shots.length} shots, ${m.plan.seconds.toFixed(1)} s. The words are plain text in it; the cut, the moving cards and the sound are the film's. The style's colours and the changes between shots are not in it: handbook {"parts":"transition"} finds ready ones.\nCheck it: cd ${to} && npx hyperframes lint\nMake the video: npx hyperframes render (needs Node 22, Chrome and ffmpeg, and the internet once for gsap).`;
+  return `Wrote a HyperFrames project: ${to}/index.html, ${m.plan.shots.length} shots, ${m.plan.seconds.toFixed(1)} s. The words are plain text in it; the cut, the moving cards and the sound are the film's. The style's colours and the changes between shots are not in it: handbook {"parts":"transition"} finds ready ones.\nCheck it: cd '${to.replaceAll("'", "'\\''")}' && npx hyperframes lint\nMake the video: npx hyperframes render (needs Node 22, Chrome and ffmpeg, and the internet once for gsap).`;
 }

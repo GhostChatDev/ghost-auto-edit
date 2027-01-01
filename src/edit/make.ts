@@ -1,7 +1,7 @@
 // Makes the film on the device: picture by picture on a canvas, into the phone's own encoder, into an MP4. How long a
 // picture takes to draw doesn't matter: a slow phone takes longer and the film is the same.
 import { AudioBufferSink, AudioBufferSource, BlobSource, BufferTarget, CanvasSource, ALL_FORMATS, Input, Mp4OutputFormat, Output, Quality, canEncodeVideo, getFirstEncodableAudioCodec, type AudioCodec } from "mediabunny";
-import { cardAt, moveCards, refit } from "./cards.ts";
+import { cardAt, moveCards, refit, type Card } from "./cards.ts";
 import { changeAll, exact, type Change, type Exact } from "./change.ts";
 import { confetti, drawCard } from "./draw-cards.ts";
 import { camera, crop, SIZES, type Shape } from "./frame.ts";
@@ -25,7 +25,7 @@ export type Wish = {
   plan?: Plan; said?: Word[]; // a cut list and captions that are there already: a changed film
   keep?: { words: Word[]; plan: Plan }; // what was heard in an earlier cut, perhaps put right by hand: it goes with its clips into this one
   spoke?: { words: Word[]; long: number }; // captions of the same voice-over, put right by hand, and how long it was: another speaker takes another time
-  from?: Plan; // the film as it was seen, when it is cut anew: the cards find their clips again
+  from?: Plan; fromCards?: Card[]; // the film as it was seen and the cards in it, when it is cut anew: they find their clips again
   speak?: (text: string, who: Speaker) => Promise<Voice>; find?: Finder; hearWords?: (sound: Float32Array, o: { signal?: AbortSignal; onPart?: (part: number) => void }) => Promise<Word[]>;
 };
 // spoke: how long the voice-over is. notes: changes that could not be made, in words. said: the captions. quiet: captions were wanted and nobody was heard. left: clips that aren't in it.
@@ -115,7 +115,7 @@ export async function make(o: Wish): Promise<Film> {
   // A card goes along with its shot. In a cut that is new, its number is meant in the new cut.
   if (o.plan) wants = { ...wants, cards: moveCards(wants.cards, all.now) };
   for (const c of o.changes ?? []) { const next = changeAll(plan, items, [c], wants.seed); notes.push(...next.notes); plan = next.plan; if (o.plan) wants = { ...wants, cards: moveCards(wants.cards, next.now) }; }
-  if (o.from && !o.plan) wants = { ...wants, cards: refit(wants.cards, o.from, plan) };
+  if (o.from && !o.plan) wants = { ...wants, cards: refit(wants.cards, o.from, plan, o.fromCards) };
   wants = settled(plan, wants);
   const { placed: cards, notes: lost } = cardsOf(plan, wants);
   notes.push(...lost);

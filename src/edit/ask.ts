@@ -4,9 +4,9 @@ import { barsOf, CARDS, numberIn, split, type Card, type CardKind } from "./card
 import type { Change } from "./change.ts";
 import { LOOKS, type LookId } from "./looks.ts";
 import { JOINS, STYLES, type Join, type StyleId } from "./styles.ts";
-import type { Wants } from "./wants.ts";
+import type { ForCards, Wants } from "./wants.ts";
 
-export type Asked = { wants: Partial<Wants>; changes: Change[]; again: boolean; song: boolean; out: number[]; gone: CardKind[]; to: { kind: CardKind; shot: number }[]; did: string[]; unsure: string[] }; // gone: cards that go. to: cards that go to another shot. changes: shots by the number they have in the film as it is, whatever else the sentence moves. again: another version; song: another song, the same cut
+export type Asked = { wants: Partial<Wants>; changes: Change[]; again: boolean; song: boolean; out: number[]; did: string[]; unsure: string[] } & ForCards; // changes: shots by the number they have in the film as it is, whatever else the sentence moves. again: another version; song: another song, the same cut
 
 const NUMBERS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"], ORDER = ["zeroth", "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh", "twelfth"];
 const seconds = (t: string) => { const m = /^(\d+):(\d+(?:\.\d+)?)$/.exec(t); return m ? Number(m[1]) * 60 + Number(m[2]) : Number(t); };
@@ -20,7 +20,7 @@ const STYLE_WORDS: Record<StyleId, string> = {
   product: "products?(?: (?:style|video|demo))?|showcase|clean style|unboxing",
 };
 // Turned down: "no" and "without" reach two words far, "don't", "not", "never" and their like to the end of what is said.
-const NO = /\b(?:without|no)(?: [\w'@-]+){0,2} $/, DONT = /\b(?:not|never|stop|avoid|cannot|dont|\w+n't)\b[^;.!?\n]*$/;
+const NO = /\b(?:(?:without|no)(?: [\w'@-]+){0,2}|(?:remove|delete|take (?:out|away)|get rid of|(?:turn|switch) off|too many)(?: [\w'@-]+){0,3}) $/, DONT = /\b(?:not|never|stop|avoid|cannot|dont|\w+n't)\b[^;.!?\n]*$/;
 const never = (before: string) => { const part = before.slice(Math.max(0, ...[...before.matchAll(/[;.!?\n]| but | just | only | instead | rather /g)].map((m) => m.index + m[0].length - 1))); return NO.test(part) || DONT.test(part); };
 const FILLER = /^(?:make|makes|made|it|its|a|an|the|please|pls|video|film|movie|reel|edit|and|with|for|my|this|these|of|to|in|on|at|i|want|would|like|then|also|be|put|add|use|using|more|very|so|that|is|are|me|can|you|from|all|style|look|looks|give|have|some|bit|little|into|as|clips?|photos?|pictures?|but|now|just|new|sound|by|or|them|there|words?|text|seconds?|long|should|could|would|will|must|let|let's|cut|trim|shorten|change|set|length|keep|last|lasts?|under|than|less|total|our|only|i'd|need|create|edited|one|story|ready|here|there's|everything)$/;
 
@@ -29,21 +29,21 @@ const JOIN_WORDS: Record<Join, string> = { cut: "hard|plain|simple|straight", me
 const spare = (part: string) => part.trim().split(/\s+/).filter((w) => w && !FILLER.test(w.replace(/[^\p{L}\d]/gu, "")) && /[\p{L}\d]/u.test(w)).join(" "); // what nobody has understood
 const ONE = "#?\\d+(?!\\d|[:.]\\d| ?-?(?:s|secs?|seconds?|mins?|minutes?)\\b)", LIST = `(${ONE}(?: ?(?:to|-|through|until) ?${ONE})?(?:(?:, ?|,? and |,? ?& ?| )${ONE}(?: ?(?:to|-|through|until) ?${ONE})?)*)`; // 2, 4 and 6 to 8, but not the 15 of "15 seconds"
 const THING = "(?:background music|music|captions?|subtitles?|(?:sound )?effects|sfx|whoosh(?:es)?|voice ?-?over|narration|titles?|cards?|confetti)", VERB = "(?:no|without|make|add|use|keep|give|put|start|end|begin|open|close|finish|take|remove|show|with|cut|turn|have|let|name|quote|count ?down|price|don't|do not|never)";
-const kindOf = (t: string): CardKind => { const w = t.replace(" ", ""); return (w.startsWith("point") ? "points" : w === "countdown" ? "count" : w.startsWith("bar") || w === "chart" ? "bars" : w) as CardKind; };
+const kindOf = (t: string): CardKind => { const w = t.replace(" ", ""); return (w.startsWith("point") ? "points" : w === "countdown" ? "count" : w.startsWith("bar") || w === "chart" ? "bars" : w === "text" || w === "word" ? "words" : w) as CardKind; };
 const listed = (t: string) => [...new Set([...t.matchAll(/(\d+)(?: ?(?:to|-|through|until) ?#?(\d+))?/g)].flatMap(([, a, b]) => Array.from({ length: Math.min(200, Math.max(1, +(b ?? a) - +a + 1)) }, (_, i) => +a + i)))];
 
 // Words that are plainly meant word for word get their quotes: "price $5", "the name Ana", "points: light, strong", "text Sale on shot 3". A capital letter, a sign of money or a colon has to show it.
-const BIG = "(?!(?:Shots?|Scene|Clips?|Photos?|Pictures?|Videos?|Reels?|Tik ?[Tt]ok|Instagram|YouTube|Shorts|Facebook|Neon|Paper|Blueprint|Keynote|Magazine|Sports|Music|Captions?|Confetti|No|The|And|With|In|At|On|It|I|Bigger|Smaller|Bold)\\b)[\\p{Lu}\\d][\\p{L}\\d'’&%-]*", WORDS = `${BIG}(?: (?!(?:by|from) \\p{Lu}|(?:on|in|at|over|to|for|from|during) (?:the |an? |my )?(?:shot|scene|part|clip|photo|start|beginning|end|[Ii]nstagram|[Rr]eels?|[Tt]ik|[Yy]ou[Tt]ube|\\$|\\d)|(?:and|with|then) (?:then |an? |the )?(?:no|add|use|end|start|make|put|show|take|remove|keep|cut|set|music|captions?|subtitles?|confetti|cards?|title|price|name|quote|points|sound|voice|slow|fast|neon|paper|sports|black|warm|bright))(?:[\\p{L}\\d'’&%-]+))*`, MONEY = "[$€£¥₱₹] ?\\d[\\d.,]*\\d|[$€£¥₱₹] ?\\d|\\d[\\d.,]* ?(?:dollars?|bucks|euros?|pounds?|pesos?|usd|eur|php|gbp)\\b", SIGN: Record<string, string> = { d: "$", b: "$", u: "$", e: "€", g: "£" };
+const BIG = "(?!(?:Shots?|Scene|Clips?|Photos?|Pictures?|Videos?|Reels?|Tik ?[Tt]ok|Instagram|YouTube|Shorts|Facebook|Neon|Paper|Blueprint|Keynote|Magazine|Sports|Music|Captions?|Confetti|No|The|And|With|In|At|On|It|I|Bigger|Smaller|Bold)\\b)\\p{Lu}[\\p{L}\\d'’&%-]*", WORDS = `${BIG}(?: (?!(?:by|from) \\p{Lu}|(?:for )?\\d+ ?-?(?:s|secs?|seconds?|minutes?)\\b|(?:on|in|at|over|to|for|from|during) (?:the |an? |my )?(?:shot|scene|part|clip|photo|start|beginning|end|[Ii]nstagram|[Rr]eels?|[Tt]ik|[Yy]ou[Tt]ube|\\$|\\d)|(?:and|with|then) (?:then |an? |the )?(?:no|add|use|end|start|make|put|show|take|remove|keep|cut|set|music|captions?|subtitles?|confetti|cards?|title|price|name|quote|points|sound|voice|slow|fast|neon|paper|sports|black|warm|bright))(?:[\\p{L}\\d'’&%-]+))*`, MONEY = "[$€£¥₱₹] ?\\d[\\d.,]*\\d|[$€£¥₱₹] ?\\d|\\d[\\d.,]* ?(?:dollars?|bucks|euros?|pounds?|pesos?|usd|eur|php|gbp)\\b", SIGN: Record<string, string> = { d: "$", b: "$", u: "$", e: "€", g: "£" };
 const money = (t: string) => { const m = /^(\d[\d.,]*) ?([a-z]+)$/i.exec(t.trim()); return !m ? t.replace(" ", "") : SIGN[m[2][0].toLowerCase()] ?? (/^pound/i.test(m[2]) ? "£" : "") ? `${SIGN[m[2][0].toLowerCase()] ?? "£"}${m[1]}` : t; };
 const quoted = (t: string) => t.split(/("[^"]*")/).map((part, i, all) => i % 2 ? part : (i ? part.replace(new RegExp(`^( (?:by|from) )(${WORDS})`, "u"), /\b(?:quote|testimonial|review)\b[^.!?;]*$/i.test(all[i - 2] ?? "") ? '$1"$2"' : "$&") : part)
-  .replace(new RegExp(`\\b([Pp]rice(?: tag| card)?)(?: is| of|:)? (?:only |just )?(${MONEY})`, "gu"), (_, a, b) => `${a} "${money(b)}"`)
+  .replace(new RegExp(`\\b([Pp]rice(?: tag| card)?(?: (?:in|on|of|at) (?:the )?shot \\d+)?)((?: to| is| of|:)?) (?:only |just )?(${MONEY})`, "gu"), (_, a, by, b) => `${a}${by} "${money(b)}"`)
   .replace(new RegExp(`\\b(?:(?:[Tt]he |[Mm]y |[Oo]ur )?(?:shop|store|brand|business|company|caf[eé]|restaurant|bakery|app|product)(?:'s)? name)(?: is|:)? (${WORDS})`, "gu"), '"$1"')
   .replace(new RegExp(`\\b([Nn]ame(?: tag| card)?)(?: is|:)? (${WORDS})`, "gu"), '$1 "$2"')
-  .replace(/\b(?:\d+ )?((?:[Bb]ullet )?[Pp]oints?|[Bb]ullets|[Cc]hecklist): ?([^".!?;\n]+)/g, (_, a, b) => `${a} "${b.trim()}"`)
-  .replace(new RegExp(`\\b([Tt]itle|[Tt]ext|[Hh]eadline|[Ww]ords|[Ss]aying|[Ss]ays?|[Ee]nd with|[Ss]tart with|[Oo]pen with)(?: is)?:? (${WORDS})`, "gu"), '$1 "$2"')).join("");
+  .replace(/\b(?:\d+ )?((?:[Bb]ullet )?[Pp]oints?|[Bb]ullets|[Cc]hecklist): ?(?! ?(?:the )?(?:shots?|scene|clips?|photos?) )([^".!?;\n]+)/g, (_, a, b) => `${a} "${b.trim()}"`)
+  .replace(new RegExp(`\\b([Tt]itle|[Tt]ext|[Hh]eadline|[Ww]ords|[Ss]aying|[Ss]ays?|(?:[Ee]nd|[Ss]tart|[Oo]pen) with(?! (?:Slow|Fast|Quick|Calm|Bright|Dark|Warm|Cool|Black|Square|Upright|Wide|My|Our|Their)))(?: is)?:? (${WORDS})`, "gu"), '$1 "$2"')).join("");
 
 export function ask(sentence: string): Asked {
-  const a: Asked = { wants: {}, changes: [], again: false, song: false, out: [], gone: [], to: [], did: [], unsure: [] }, held: string[] = [];
+  const a: Asked = { wants: {}, changes: [], again: false, song: false, out: [], gone: [], to: [], set: [], did: [], unsure: [] }, held: string[] = [];
   // What stands in quotes is taken word for word; in the sentence a mark stays in its place.
   let s = quoted(sentence.replace(/[“”„«»]/g, '"')).replace(/[‘’]/g, "'").replace(/"([^"]*)"|(?<=^|[\s:])'([^']{2,}?)'(?=$|[\s.,;!])/g, (_, x, y) => ` @${held.push((x ?? y).trim()) - 1}@ `);
   s = ` ${s.toLowerCase().replace(/[–—]/g, "-").replace(/\s+/g, " ")} `;
@@ -60,28 +60,45 @@ export function ask(sentence: string): Asked {
   // "Shot 2 is too long, make it 2 seconds": it is shot 2.
   s = s.replace(new RegExp(`((?:^|[;.!?\\n]) *(?:the )?((?:${SHOT}|${CLIP}) #?\\d+) (?:is|looks|feels|was|has|needs|seems|should)\\b[^;.!?\\n]*?)([,;.!?\\n]+| and) *((?:please |so |can you |could you )*)((?:make|keep|cut|trim|turn|get|hold) )(?:it|this|that)\\b`, "g"), (_m, said: string, which: string, mark: string, please: string, verb: string) => `${/^[;.!?\\n]/.test(said) ? said[0] : " "}${mark} ${please}${verb}${which}`);
 
+  // "On shot 3 add a price": the shot goes behind, where the other sentences have it. "5 second countdown" is where it counts from.
+  s = s.replace(new RegExp(`(^ |[;.!?,] ?)(?:and |then )?(?:in|on|at|for|over) (?:the )?${SHOT} ${N},? ((?:please )?(?:add|put|show|write|use)\\b(?:(?!,(?! ?@)| and (?!@)|[;.!?]|\\b${SHOT} #?\\d).)*@\\d+@(?: (?:by|from|for|of) @\\d+@)?)`, "g"), "$1$3 in shot $2");
+  s = s.replace(/\b(\d{1,2}) ?-?(?:seconds?|secs?|s) count ?down\b|\bcount ?down(?: of| for)? (\d{1,2}) ?(?:seconds?|secs?|s)\b/g, (_, x, y) => `countdown from ${Math.min(9, +(x ?? y))}`);
+  // "Replace the zoom transitions with fade transitions": only the second is wanted.
+  s = s.replace(/\b(?:replace|change|swap) (?:the )?[a-z -]{0,24}?(?:transitions?|cuts?|look|style|design) (?:with|to|by|for|into) /g, " ");
+
   // Moving cards: a kind, its words in quotes, and the shot it belongs to.
   const q = (i: string) => held[+i], cards: Card[] = [], WHERE = `(?: (?:in|on|at|over|with|for|during|to) (?:the )?${SHOT} ${N})?`, Qs = `${Q}(?:(?: ?, ?and| ?,| and|,? &) ${Q})*`;
   const card = (c: Omit<Card, "shot">, at: string) => { cards.push({ ...c, shot: +at || 0 }); a.did.push(`${CARDS[c.kind].name} card: “${[c.text, c.sub, ...(c.items ?? [])].filter(Boolean).join(", ") || c.from}”${at ? `, in shot ${at}` : ""}`); };
   const ADD = "(?:(?:add|put|show|with|use|make|give me|and) )?(?:an? |the )?", AS = "(?: (?:tag|card|strap|label|saying|that says|with|of|for))*:?";
+  const OFF = "(?:no|without|remove|delete|take (?:out|away)|get rid of|(?:turn|switch) off|drop|hide|lose|skip)(?: (?:the|any|my|all|that|this|those|these))*", ON = `(?: (?:in|on|at|from|of) (?:the )?${SHOT} ${N})`, KIND = "(name|quote|price|points?|count ?down|number|bars?|chart|words?|text)", gone = (kind: CardKind | undefined, shot: string) => { a.gone.push({ ...(kind ? { kind } : {}), ...(+shot ? { shot: +shot } : {}) }); a.did.push(`No ${kind ? CARDS[kind].name.toLowerCase() : "moving"} card${+shot ? ` in shot ${shot}` : ""}`); };
+  on(`${OFF} ${KIND}(?: (?:card|tag|strap|list))?s?(?: ${Q}(?: (?:for|by|from) ${Q})?)?${ON}|${OFF} ${KIND} (?:card|tag|strap|list)s?(?: ${Q}(?: (?:for|by|from) ${Q})?)?|${OFF} (price|quote|name|points|count ?down|chart)s?(?: ${Q}(?: (?:for|by|from) ${Q})?)?`, (m) => gone(kindOf(m[1] || m[5] || m[8]), m[4]));
+  on(`${OFF} (?:moving )?cards?${ON}`, (m) => gone(undefined, m[1]));
+  on(`(?:move|put|show|bring) (?:the |my )?(name|quote|price|points?|count ?down|number|bars?|chart|words)(?: (?:card|tag|strap|list))? (?:to|in|on|at|into|over) (?:the )?${SHOT} ${N}`, (m) => { const kind = kindOf(m[1]); a.to.push({ kind, shot: +m[2] }); a.did.push(`${CARDS[kind].name} card in shot ${m[2]}`); });
+  // Other words on a card: "change the price to …", "the price is …".
+  const made = (kind: CardKind, text: string, sub: string): Omit<Card, "shot"> | null => { if (kind === "bars") { const b = barsOf(text); return b && { kind, ...b }; } if (kind === "points") return { kind, items: split(text).slice(0, 4) }; if (kind === "number" && !numberIn(text)) return null; const [, n, r] = (kind === "name" && /^(.*?)(?:\s*[,|]\s*|\s+-\s+)(.+)$/.exec(text)) || ["", text, sub]; return { kind, text: n, ...(r ? { sub: r } : {}) }; };
+  on(`(?:(?:change|set|update|make|edit|and) )?(?:the |my )?(name|quote|price|points|number|chart)(?: (?:card|tag|strap|list))?${ON}? (?:(?:text|words) )?(?:to(?: be| say)?|into|is(?: now)?|are|should (?:be|say|read)) ${Q}(?:(?: ?, ?| (?:by|from|for|of) )${Q})?${ON}?`, (m) => { const c = made(kindOf(m[1]), q(m[3]), m[4] ? q(m[4]) : ""), shot = +(m[2] || m[5]) || undefined; if (!c) return false; a.set.push({ card: c, ...(shot ? { shot } : {}) }); a.did.push(`${CARDS[c.kind].name} card: “${[c.text, c.sub, ...(c.items ?? [])].filter(Boolean).join(", ")}”${shot ? `, in shot ${shot}` : ""}`); });
   on(`${ADD}(?:name|lower[- ]third)${AS} ${Q}(?:(?: ?,| -)? ${Q})?${WHERE}`, (m) => { const [, n, r] = /^(.*?)(?:\s*[,|]\s*|\s+-\s+)(.+)$/.exec(q(m[1])) ?? ["", q(m[1]), m[2] ? q(m[2]) : ""]; card({ kind: "name", text: n, ...(r ? { sub: r } : {}) }, m[3]); });
   on(`${ADD}(?:quote|testimonial|review)(?: (?:from|by) (?:an?|the|my|our|one)(?: of (?:my|our))?(?: [a-z]+){1,2}?)?${AS} ${Q}(?: ?,? (?:by|from|-) ${Q})?${WHERE}`, (m) => card({ kind: "quote", text: q(m[1]), ...(m[2] ? { sub: q(m[2]) } : {}) }, m[3]));
   on(`${ADD}price${AS} ${Q}(?: (?:for|of) ${Q})?${WHERE}`, (m) => card({ kind: "price", text: q(m[1]), ...(m[2] ? { sub: q(m[2]) } : {}) }, m[3]));
   on(`${ADD}(?:count ?down)(?: from (\\d)|:? (\\d)(?:[, -]+\\d)+)?(?: (?:to|with|then|and|saying) ${Q})?(?:( at the (?:start|beginning))|${WHERE})`, (m) => card({ kind: "count", from: +(m[1] || m[2]) || 3, ...(m[3] ? { text: q(m[3]) } : {}) }, m[4] ? "1" : m[5]));
   on(`${ADD}(?:number|counter|count up(?: to)?)${AS} ${Q}(?: ?,? ${Q})?${WHERE}`, (m) => { const n = numberIn(q(m[1])); if (!n) return false; const sub = m[2] ? q(m[2]) : n.after.trim().length > 2 ? n.after.trim() : ""; card({ kind: "number", text: sub && !m[2] ? q(m[1]).slice(0, q(m[1]).length - n.after.length).trim() : q(m[1]), ...(sub ? { sub } : {}) }, m[3]); });
   on(`${ADD}(?:bars?|(?:bar )?chart|graph)${AS}(?: ${Q}(?: with)?:?)? ${Q}${WHERE}`, (m) => { const b = barsOf(q(m[2])); if (!b) return false; card({ kind: "bars", ...(m[1] ? { text: q(m[1]) } : {}), ...b }, m[3]); });
-  on(`${ADD}(?:points?|bullets?(?: points?)?|check ?list|list)${AS}(?: ${Q} ?:?(?= @))? ${Qs}${WHERE}`, (m) => { const all = [...m[0].matchAll(/@(\d+)@/g)].map((x) => q(x[1])), items = all.length > 2 ? all.slice(m[1] && /:/.test(m[0].slice(m[0].indexOf("@"))) ? 1 : 0) : split(all[all.length - 1]), head = all.length === 2 || items.length < all.length ? all[0] : undefined; card({ kind: "points", ...(head ? { text: head } : {}), items: items.slice(0, 4) }, m[m.length - 1]); });
+  on(`${ADD}(?:points?|bullets?(?: points?)?|check ?list|list)${AS}((?: ${Q} ?:?(?= @))? ${Qs})${WHERE}`, (m) => {
+    const all = [...m[1].matchAll(/@(\d+)@/g)].map((x) => q(x[1])), head = all.length > 1 && /^ @\d+@ ?:? @/.test(m[1]) ? all[0] : undefined, rest = head ? all.slice(1) : all, items = rest.length > 1 ? rest : split(rest[0]);
+    card({ kind: "points", ...(head ? { text: head } : {}), items: items.slice(0, 4) }, m[m.length - 1]);
+    if (items.length > 4) a.unsure.push(`four points are the most: ${items.slice(4).join(", ")}`);
+  });
   on(`${SHOT} ${N}:? (?:should |must )?(?:says?|shows?|reads?|with)(?: (?:the|words?|text))* ${Q}`, (m) => card({ kind: "words", text: q(m[2]) }, m[1]));
   on(`(?:(?:add|put|write|show|with) )?(?:the )?(?:(?:words?|text|moving words) )?(?:saying )?${Q} (?:in|on|at|over) (?:the )?${SHOT} ${N}|(?:moving|animated|kinetic) (?:words?|text):? ${Q}`, (m) => card({ kind: "words", text: q(m[1] || m[3]) }, m[2]));
   if (cards.length) a.wants.cards = cards;
-  on(`(?:no|without|remove|delete|take out|drop|hide|lose)(?: the| any)? (name|quote|price|points?|count ?down|number|bars?|chart|words)(?: (?:card|tag|strap|list))|(?:no|without|remove|delete|take out|drop|hide)(?: the| any)? (price|quote|count ?down|chart)`, (m) => { const kind = kindOf(m[1] || m[2]); a.gone.push(kind); a.did.push(`No ${CARDS[kind].name.toLowerCase()} card`); });
-  on(`(?:move|put|show|bring) (?:the |my )?(name|quote|price|points?|count ?down|number|bars?|chart|words)(?: (?:card|tag|strap|list))? (?:to|in|on|at|into|over) (?:the )?${SHOT} ${N}`, (m) => { const kind = kindOf(m[1]); a.to.push({ kind, shot: +m[2] }); a.did.push(`${CARDS[kind].name} card in shot ${m[2]}`); });
   on(`no cards`, () => want({ cards: [] }, "No cards"));
   on(`no confetti`, () => want({ confetti: false }, "No confetti"));
   on(`(?:with |add |and )?(?:some )?confetti(?: at the end| when (?:it|the (?:film|video)) ends)?`, () => want({ confetti: true }, "Confetti at the end"));
+  on(`${OFF} (?:${Object.values(LOOK_WORDS).join("|")})(?: (?:look|style|design|theme|colou?rs|letters))`, () => want({ look: "style" }, "The style's own look"));
   for (const [id, re] of Object.entries(LOOK_WORDS) as [Exclude<LookId, "style">, string][]) on(`(?:in |with |use )?(?:an? |the )?(?:(?:${re})(?:[- ](?:look|style|design|theme|colou?rs|letters))|(?:look|design|theme):? (?:like )?(?:an? )?(?:${re}))`, () => want({ look: id }, `${LOOKS[id].name} look`));
   on(`(?:the )?(?:style's|normal|usual|default|plain) (?:look|design)|no look`, () => want({ look: "style" }, "The style's own look"));
   const CHANGE = "(?:transitions?|cuts?|changes?)";
+  on(`(?:${OFF}|too many|too much|(?:less|fewer)(?: of)?(?: the)?|not so many) (?:(?:${Object.values(JOIN_WORDS).join("|")})(?:s|es)? )?(?:transitions?|changes)|(?:${OFF}|too many|less|fewer) (?:${Object.entries(JOIN_WORDS).filter(([k]) => k !== "cut").map(([, re]) => re).join("|")})(?:s|es)? cuts?`, () => want({ join: "cut" }, `${JOINS.cut.name} between the shots`));
   for (const [id, re] of Object.entries(JOIN_WORDS) as [Join, string][]) on(`(?:(?:with |use |add )?(?:${re})(?:s|es)? ${CHANGE}(?! ?#?\\d)|${CHANGE}:? (?:${re})${id === "cut" ? "|no transitions|(?:with )?hard cuts" : id === "glow" ? "|(?:with |add )?light[- ]?leaks?" : id === "whip" ? "|(?:with |add )?whip[- ]?pans?" : ""})(?: between (?:the |all )?(?:${SHOT}s|clips))?`, () => want({ join: id }, `${JOINS[id].name} between the shots`));
   on(`(?:the )?(?:style's|normal|usual|default) ${CHANGE}`, () => want({ join: "style" }, "The style's own transitions"));
 
@@ -162,7 +179,7 @@ export function ask(sentence: string): Asked {
     return " "; // what else this part says is still read: "a 30 second video with no captions"
   });
 
-  for (const x of s.matchAll(/@(\d+)@/g)) { const t = held[+x[1]]; if (a.wants.words === undefined && !never(s.slice(0, x.index))) want({ words: t }, `At the start: “${t}”`); else a.unsure.push(`“${t}”`); }
+  for (const x of s.matchAll(/@(\d+)@/g)) { const t = held[+x[1]]; if (a.wants.words === undefined && !never(s.slice(0, x.index)) && !/\b(?:name|quote|price|points?|count ?down|number|chart|bars?|cards?)\b[^;.!?]*$/.test(s.slice(0, x.index))) want({ words: t }, `At the start: “${t}”`); else a.unsure.push(`“${t}”`); }
   for (const part of s.replace(/@\d+@/g, " ").split(/[;,.!?\n]+/)) { const left = spare(part); if (left) a.unsure.push(left); }
   a.did = [...new Set(a.did)];
   return a;

@@ -147,7 +147,7 @@ export const TOOLS = [
       if (!a.changes.length && !changes.length && !anew && !said?.length && same(now, old)) no([`Nothing to change was found.`, ...readBack(a)].join(' '));
       // Captions that were given go with their clips: this studio can't hear them again.
       const keep = !said?.length && now.captions && !now.say.trim() && !old.say.trim() && m.said?.length ? { words: m.said, plan: m.plan } : undefined;
-      return film(list, free(outOf(out ?? f), list), { wants: now, asked: a.changes.filter(stay), changes: changes.filter(stay), plan: anew ? undefined : m.plan, from: m.plan, said: said?.length ? said : undefined, keep }, ctx, { read: prompt ? a : null, mb, notes });
+      return film(list, free(outOf(out ?? f), list), { wants: now, asked: a.changes.filter(stay), changes: changes.filter(stay), plan: anew ? undefined : m.plan, from: m.plan, fromCards: old.cards, said: said?.length ? said : undefined, keep }, ctx, { read: prompt ? a : null, mb, notes });
     } },
   { name: 'check_film', long: true, says: 'Measures a finished film as an eye and an ear would: length, loudness, black or silent stretches, its shots. Needs ffmpeg.',
     args: { type: 'object', additionalProperties: false, required: ['film'], properties: { film: FILM } },
@@ -166,7 +166,7 @@ export const TOOLS = [
   { name: 'prompts', says: 'Ready prompts for whole films and for exact changes, and the styles. Change what stands in quotes.', args: { type: 'object', additionalProperties: false, properties: {} },
     run: async () => ({ text: ['Styles:', ...STYLE_IDS.map((id) => `- ${id}: ${STYLES[id].says}`), 'Looks:', ...LOOK_IDS.slice(1).map((id) => `- ${LOOKS[id].name.toLowerCase()} look: ${LOOKS[id].says}`), 'A whole film (make_film):', ...PROMPTS.map((p) => `- ${p.name}: ${p.text}`), 'An exact change (change_film):', ...FIXES.map((p) => `- ${p.name}: ${p.text}`)].join('\n') }) },
   { name: 'understand', says: 'Says what a prompt would do, without making anything.', args: { type: 'object', additionalProperties: false, required: ['prompt'], properties: { prompt: PROMPT } },
-    run: async ({ prompt }) => { const a = ask(prompt); return { text: [...readBack(a), `wants ${JSON.stringify(a.wants)}`, ...(a.gone.length ? [`without these cards: ${a.gone.join(', ')}`] : []), ...(a.changes.length ? [`changes ${JSON.stringify(a.changes)}`] : [])].join('\n') || 'Nothing.' }; } },
+    run: async ({ prompt }) => { const a = ask(prompt); return { text: [...readBack(a), `wants ${JSON.stringify(a.wants)}`, ...['gone', 'to', 'set'].filter((k) => a[k].length).map((k) => `cards ${k} ${JSON.stringify(a[k])}`), ...(a.changes.length ? [`changes ${JSON.stringify(a.changes)}`] : [])].join('\n') || 'Nothing.' }; } },
   { name: 'handbook', says: 'Short guides to planning, editing, titles, motion, transitions, sound and captions, and the list of 450 ready parts for a HyperFrames project. Nothing given: what there is. Read the one that fits the step in front of you.',
     args: { type: 'object', additionalProperties: false, properties: { read: str('A guide by its name'), file: str('Another file of that guide, as it was listed'), parts: str('Words to find ready HyperFrames parts by, like: transition, chart, caption') } },
     run: async (a) => ({ text: handbook(a, no) }) },

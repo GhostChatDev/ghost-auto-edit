@@ -90,10 +90,22 @@ test("cards and a look go through a change; a film cut anew says what it did not
   assert.deepEqual(json().wants.cards.map((c: { kind: string; shot: number }) => [c.kind, c.shot]), [["name", 2]]); assert.equal(json().plan.shots[1].item, item);
   const anew = await studio("change_film", { film, prompt: "Music style. Take out shot 1." }); assert.ok(anew.ok, anew.text);
   assert.match(anew.text, /cut anew.*"do":"out","shot":1/); assert.match(anew.text, /changes made to single shots before are not in it/); assert.equal(json().wants.cards.length, 1);
+  const more = await studio("change_film", { film, prompt: 'Quote "So good" by "Ben". Change the name to "Ana Cruz".' }); assert.ok(more.ok, more.text);
+  assert.deepEqual(json().wants.cards.map((c: { kind: string; text: string; shot: number }) => [c.kind, c.text, c.shot > 0]), [["name", "Ana Cruz", true], ["quote", "So good", true]], "a card without a shot finds its place in a finished film");
   const look = await studio("look_at_clips", { files: [CLIPS[2]], sheet }); assert.equal(look.ok, false); assert.equal(readFileSync(sheet, "utf8"), "mine");
   for (const _ of [1, 2]) assert.ok((await studio("look_at_clips", { files: [CLIPS[2]] })).ok, "its own picture may be made again");
   const hyper = join(dir, "hyper2"), hf = await studio("to_hyperframes", { film, folder: hyper }); assert.ok(hf.ok, hf.text);
   const page = readFileSync(join(hyper, "index.html"), "utf8"); assert.match(page, /<canvas id="cards"/); assert.match(page, /Ana/); assert.ok(existsSync(join(hyper, "assets/cards.js")));
+});
+
+test("the HyperFrames page is written for every style, look and shape, and its letters get smaller for long words", async () => {
+  const { page, fontOf } = await import(pathToFileURL(join(HOME, "hyperframes.mjs")).href), { LOOK_IDS, lookOf, STYLE_IDS, WANTS } = await import(pathToFileURL(join(HOME, "engine/brain.mjs")).href);
+  const plan = { fps: 30, bpm: 120, frames: 120, seconds: 4, shots: [0, 60].map((start) => ({ item: 1, from: 0, start, frames: 60, across: 0.5, down: 0.5, drift: "in" })) }, place = { width: 100, height: 100, kind: "photo", at: [0, 0.3, 1.9].map((t) => ({ t, x: 0, y: 0, scale: 1 })) };
+  for (const style of STYLE_IDS) for (const look of LOOK_IDS) for (const [width, height] of [[1080, 1920], [1080, 1080], [1920, 1080]]) {
+    assert.ok(existsSync(join(HOME, "engine/fonts", `${fontOf(lookOf(style, look))[1]}.woff2`)), `${style} ${look}: its letters`);
+    const size = (words: string) => Number(/\.title, \.end, \.caption \{[^}]*font-size: (\d+)px/.exec(page({ plan, width, height, wants: { ...WANTS, style, look, words, end: "Bye" } }, ["a.jpg"], [place, place]))![1]);
+    const short = size("Sale"), long = size("Donaudampfschifffahrtsgesellschaft"); assert.ok(short > long && long >= 18, `${style} ${look} ${width}: ${short}, ${long}`);
+  }
 });
 
 test("the MCP server speaks the protocol and says no in words", { timeout: 60_000 }, async () => {

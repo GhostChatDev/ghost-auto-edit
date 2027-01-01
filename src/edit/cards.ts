@@ -33,7 +33,13 @@ export function barsOf(t: string): Pick<Card, "items" | "values"> | null {
   const rows = split(t.replace(/(\d),(?=\d{3}\b)/g, "$1")).map((x) => /^(.*?)[\s:=]*(-?\d+(?:\.\d+)?)\s*%?$/.exec(x));
   return rows.length >= 2 && rows.every((m) => m && m[1].trim() && +m[2] >= 0) ? { items: rows.map((m) => m![1].trim()), values: rows.map((m) => +m![2]) } : null;
 }
-export const numberIn = (t: string): { before: string; value: number; after: string; places: number; comma: boolean } | null => { const m = /^(\D*?)(\d[\d,]*(?:\.\d+)?)(.*)$/s.exec(t.trim()); return m && { before: m[1], value: Number(m[2].replace(/,/g, "")), after: m[3], places: (m[2].split(".")[1] ?? "").length, comma: m[2].includes(",") }; };
+// The number in a text and how it is written: 1,200.50 in thousands, 12,50 with a decimal comma. at: the same writing for another value, as it counts up.
+export const numberIn = (t: string): { before: string; value: number; after: string; at: (v: number) => string } | null => {
+  const m = /^(\D*?)(\d{1,3}(?:,\d{3})+(?:\.\d+)?(?!\d)|\d+(?:[.,]\d+)?)(.*)$/s.exec(t.trim());
+  if (!m) return null;
+  const big = /,\d{3}(?!\d)/.test(m[2]) && /^[1-9]/.test(m[2]), plain = big ? m[2].replace(/,/g, "") : m[2].replace(",", "."), places = (plain.split(".")[1] ?? "").length;
+  return { before: m[1], value: Number(plain), after: m[3], at: (v) => { const s = big ? v.toLocaleString("en-US", { minimumFractionDigits: places, maximumFractionDigits: places }) : v.toFixed(places); return !big && m[2].includes(",") ? s.replace(".", ",") : s; } };
+};
 
 // What is wrong with a card, in words, or nothing.
 export function wrongCard(c: Card): string | null {
@@ -77,14 +83,15 @@ export function placeCards(cards: Card[], p: Plan, o: { after?: number; before?:
 export const cardAt = (l: Placed[], t: number) => l.find((x) => t >= x.at && t < x.to);
 
 // The cards in a film that was cut anew: each goes to the shot that shows the same clip, the nearest in time; else it gets a new home.
-export function refit(cards: Card[], was: Plan, now: Plan): Card[] {
+// seen: the cards that were in the old cut; one that is new means the new cut with its number.
+export function refit(cards: Card[], was: Plan, now: Plan, seen: Card[] = cards): Card[] {
   return cards.map((c) => {
     const s = was.shots[c.shot - 1];
-    if (!s) return c;
+    if (!s || !seen.some((x) => x.kind === c.kind && x.shot === c.shot)) return c;
     const at = s.start / was.frames, same = now.shots.map((x, n) => ({ n, far: Math.abs(x.start / now.frames - at), is: x.item === s.item })).filter((x) => x.is).sort((a, b) => a.far - b.far)[0];
     return { ...c, shot: same ? same.n + 1 : 0 };
   });
 }
 
-// The cards after the shots were changed. now: for each old number the new one, 0 when the shot went out.
-export const moveCards = (cards: Card[], now: (shot: number) => number): Card[] => cards.flatMap((c) => { const shot = now(c.shot); return shot ? [{ ...c, shot }] : []; });
+// The cards after the shots were changed. now: for each old number the new one, 0 when the shot went out. One without a shot gets its home later.
+export const moveCards = (cards: Card[], now: (shot: number) => number): Card[] => cards.flatMap((c) => { const shot = c.shot && now(c.shot); if (!c.shot) return [c]; return shot ? [{ ...c, shot }] : []; });

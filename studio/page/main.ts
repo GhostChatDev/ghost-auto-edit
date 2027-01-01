@@ -2,6 +2,7 @@
 // it is handed, and gives back numbers, pictures and the finished film.
 import "#src/app/fonts.ts";
 import { helpers } from "#src/app/helpers.ts";
+import type { Card } from "#src/edit/cards.ts";
 import { type Change, type Exact } from "#src/edit/change.ts";
 import { camera, crop } from "#src/edit/frame.ts";
 import { make, study, type Film } from "#src/edit/make.ts";
@@ -15,7 +16,7 @@ import type { Word } from "#src/edit/words.ts";
 import { wav } from "#src/edit/music/sound.mjs";
 import { ALL_FORMATS, BlobSource, Input } from "mediabunny";
 
-type Ask = { wants: Wants; asked?: Change[]; changes?: Change[]; keep?: { words: Word[]; plan: Plan }; from?: Plan; shots?: Exact[]; plan?: Plan; said?: Word[]; seen?: unknown[] };
+type Ask = { wants: Wants; asked?: Change[]; changes?: Change[]; keep?: { words: Word[]; plan: Plan }; from?: Plan; fromCards?: Card[]; shots?: Exact[]; plan?: Plan; said?: Word[]; seen?: unknown[] };
 const clips: Clip[] = [], stays = new AbortController().signal;
 let film: Film | null = null, bytes: Uint8Array | null = null;
 const tell = (text: string) => (window as unknown as { told?: (t: string) => void }).told?.(text);

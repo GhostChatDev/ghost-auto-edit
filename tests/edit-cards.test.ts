@@ -36,6 +36,8 @@ test("cards go along with their shots; one whose shot goes out goes too; in a ne
   const items = [1, 2, 3].map((id): Item => ({ id, kind: "video", seconds: 60, looks: [] })), got = changeAll(plan(), items, [{ do: "out", shot: 1 }, { do: "swap", shot: 2, with: 4 }]);
   assert.deepEqual(got.notes, []); assert.deepEqual(moveCards([price(1), price(2), price(4), price(6)], got.now).map((c) => c.shot), [3, 1, 5]);
   assert.deepEqual(refit([price(3), price(6), price(2), price(0)], plan(), plan([3, 1, 1, 3])).map((c) => c.shot), [1, 4, 0, 0]);
+  assert.deepEqual(moveCards([price(0), price(20), price(4)], got.now).map((c) => c.shot), [0, 20, 1], "one without a shot gets its home later, one with a number no shot has is said, neither is lost");
+  assert.deepEqual(refit([price(3), { kind: "name", shot: 3, text: "new" }], plan(), plan([3, 1, 1, 3]), [price(3)]).map((c) => c.shot), [1, 3], "a card that is new means the new cut");
 });
 test("what stands on a card can be read: every look, letters and accents", () => {
   for (const id of LOOK_IDS) for (const st of STYLE_IDS) { const k = lookOf(st, id); assert.ok(contrast(k.panel, k.ink) >= 7, `${id} ${st} ink`); assert.ok(contrast(k.panel, k.soft) >= 4.5, `${id} ${st} soft`); assert.ok(contrast(k.accent, onto(k.accent)) >= 4.5, `${id} ${st} accent`); assert.ok(contrast(k.accent, k.panel) >= 3, `${id} ${st} big`); if (k.bar) assert.ok(contrast(k.bar, k.on) >= 7); }
@@ -49,7 +51,8 @@ test("one change between shots all through, the style's second one where a part 
 });
 test("numbers and bars as people type them", () => {
   assert.deepEqual(barsOf("Mon 3, Tue: 5.5; Wed = 1,200"), { items: ["Mon", "Tue", "Wed"], values: [3, 5.5, 1200] }); assert.equal(barsOf("Light, Strong"), null); assert.equal(barsOf("Mon 3"), null);
-  assert.deepEqual(numberIn("$1,200.50+"), { before: "$", value: 1200.5, after: "+", places: 2, comma: true }); assert.equal(numberIn("many"), null);
+  const n = (t: string, v: number) => { const x = numberIn(t)!; return [x.before, x.value, x.after, x.at(v)]; };
+  assert.deepEqual(n("$1,200.50+", 1000), ["$", 1200.5, "+", "1,000.00"]); assert.deepEqual(n("12,50 €", 3.1), ["", 12.5, " €", "3,10"]); assert.deepEqual(n("4,9 stars", 4), ["", 4.9, " stars", "4,0"]); assert.deepEqual(n("1200", 7), ["", 1200, "", "7"]); assert.equal(numberIn("many"), null);
   assert.match(wrongCard({ kind: "name", shot: 1, text: " " })!, /no words/); assert.equal(wrongCard({ kind: "count", shot: 1 }), null);
 });
 test("cards, looks and transitions in plain sentences", () => {
@@ -65,6 +68,18 @@ test("cards, looks and transitions in plain sentences", () => {
   const a = one("Neon look, whip transitions, confetti at the end."); assert.deepEqual(a.wants, { look: "neon", join: "whip", confetti: true });
   assert.equal(one("Zoom in on shot 2").wants.join, undefined); assert.deepEqual(one("No confetti, no cards").wants, { confetti: false, cards: [] });
   assert.deepEqual(ask("Don't add a countdown").wants, {});
+});
+test("what is taken away goes, in that shot only when one is named; other words go onto the card, never into the title", () => {
+  const was = { ...WANTS, words: "My title", look: "neon" as const, join: "zoom" as const, cards: [price(2), price(5), { kind: "count", shot: 1 } as Card, { kind: "words", shot: 4, text: "Made by hand" } as Card] };
+  const by = (t: string) => { const w = mixed(was, ask(t)); assert.equal(w.words, "My title", t); return w.cards.map((c) => `${c.kind}${c.shot}${c.text ?? ""}`).join(" "); }, all = "price2$12 price5$12 count1 words4Made by hand";
+  for (const t of ["Remove the countdown", "Take out the countdown please", "Turn off the countdown"]) assert.equal(by(t), all.replace("count1 ", ""), t);
+  assert.equal(by("Remove the price card in shot 5"), all.replace("price5$12 ", "")); assert.equal(by('Remove the price "$12"'), "count1 words4Made by hand"); assert.equal(by("Remove the words from shot 4"), all.replace(" words4Made by hand", "")); assert.equal(by('Remove the words "Made by hand" from shot 4'), all.replace(" words4Made by hand", ""));
+  assert.equal(by("Remove the cards from shot 2"), all.replace("price2$12 ", "")); assert.equal(by('On shot 3 add a price "$7"'), `${all} price3$7`); assert.equal(by('Add a price "$7"'), `${all} price0$7`); assert.equal(by("Countdown from 5"), all.replace("count1 ", "") + " count0");
+  for (const t of ['Change the price in shot 5 to "$15"', "Change the price in shot 5 to $15"]) assert.equal(by(t), all.replace("price5$12", "price5$15"), t);
+  for (const t of ['Change the price to "$15"', 'The price is "$15"']) assert.equal(by(t), all.replaceAll("$12", "$15"), t); assert.equal(by('Change the quote to "Best ever"'), `${all} quote0Best ever`);
+  for (const t of ["Remove the neon look", "No neon look"]) assert.equal(mixed(was, ask(t)).look, "style", t);
+  for (const t of ["Remove the zoom transitions", "Too many zoom transitions", "Less flash cuts", "No transitions", "Remove the whip transitions"]) assert.equal(mixed(was, ask(t)).join, "cut", t);
+  assert.equal(mixed(was, ask("Replace zoom transitions with fade transitions")).join, "melt");
 });
 test("a sentence adds its cards to those that are there, and takes out only what it names", () => {
   const was = { ...WANTS, cards: [price(3), { kind: "name", shot: 1, text: "Ana" } as Card] }, by = (t: string) => mixed(was, ask(t)).cards.map((c) => `${c.kind}${c.shot}${c.text}`);

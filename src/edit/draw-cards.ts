@@ -23,6 +23,9 @@ export function drawCard(pen: Ink, w: number, h: number, c: Card, k: Look, t: nu
   const measure = (px: number, rows: string[]) => { font(px); return Math.max(0, ...rows.map((r) => pen.measureText(r).width)); };
   const fits = (s: string, px: number, room: number, most: number) => fit(pen, s, k.weight, k.font, Math.round(px), room, most);
 
+  // Several lines in one size: the largest that every one of them fits with.
+  const alike = (all: string[], from: number, room: number, most: number): { px: number; rows: string[][] } => { for (let px = from; ; ) { const got = all.map((x) => fits(x, px, room, most)), least = Math.min(...got.map((x) => x.px)); if (least >= px || px < 8) return { px, rows: got.map((x) => x.rows) }; px = least; } };
+
   if (c.kind === "words") {
     const all = { x: 0, y: 0, w, h }, pace = Math.max(0.16, k.step * 2), { rows, px } = fits(up(c.text), unit * 0.15, area.w, tall ? 6 : 3), line = px * 1.12, top = area.y + (area.h - rows.length * line) / 2, space = pen.measureText(" ").width, count = rows.join(" ").split(" ").length, lit = Math.floor((t - 0.05) / pace);
     block(all, veil(k.panel, 0.66), come()); grid(all, come());
@@ -48,10 +51,10 @@ export function drawCard(pen: Ink, w: number, h: number, c: Card, k: Look, t: nu
     if (sub) { font(sub.px); sub.rows.forEach((r, i) => write(r, b.x + pad * 1.3, b.y + pad * 0.7 + rows.length * px * 1.12 + (i + 0.9) * sub.px * 1.3, k.soft, come(k.enter * 0.45 + k.step * 2), sub.px, false)); }
   }
   if (c.kind === "price") {
-    const { rows, px } = fits(up(c.text), unit * 0.15, area.w * 0.8, 1), wide = Math.max(...rows.map((r) => pen.measureText(r).width)), pad = px * 0.32, high = px * 1.34, sub = c.sub?.trim(), name = sub ? fits(up(sub), unit * 0.055, area.w * 0.84, 2) : null, e = back(t / Math.max(0.3, k.enter));
+    const { rows, px } = fits(up(c.text), unit * 0.15, area.w * 0.8, (c.text ?? "").length > 14 ? 3 : 1), wide = Math.max(...rows.map((r) => pen.measureText(r).width)), pad = px * 0.32, high = px * (0.24 + rows.length * 1.1), sub = c.sub?.trim(), name = sub ? fits(up(sub), unit * 0.055, area.w * 0.84, 2) : null, e = back(t / Math.max(0.3, k.enter));
     const x = side, y = h * (tall ? (captions ? 0.62 : 0.72) : captions ? 0.72 : 0.86) - high, colour = onto(k.accent);
     pen.save(); pen.translate(x + (wide + pad * 2) / 2, y + high / 2); pen.rotate((-3 * Math.PI) / 180); pen.scale(Math.max(0, e), Math.max(0, e)); shine(k.accent, unit * 0.1);
-    block({ x: -(wide + pad * 2) / 2, y: -high / 2, w: wide + pad * 2, h: high }, k.accent, 1, px * k.corner); pen.shadowBlur = 0; font(px); write(rows[0], -wide / 2, px * 0.36, colour, 1, px, false); pen.restore();
+    block({ x: -(wide + pad * 2) / 2, y: -high / 2, w: wide + pad * 2, h: high }, k.accent, 1, px * k.corner); pen.shadowBlur = 0; font(px); rows.forEach((row, i) => write(row, -wide / 2, (i - (rows.length - 1) / 2) * px * 1.1 + px * 0.36, colour, 1, px, false)); pen.restore();
     if (name) { font(name.px); const broad = Math.max(...name.rows.map((r) => pen.measureText(r).width)), tallness = name.rows.length * name.px * 1.2, top = y - tallness - px * 0.42, a = come(k.step * 2); block({ x, y: top - name.px * 0.28, w: (broad + name.px * 0.9) * a, h: tallness + name.px * 0.4 }, veil(k.panel, 0.95), 1, name.px * k.corner); name.rows.forEach((r, i) => write(r, x + name.px * 0.45, top + (i + 0.86) * name.px * 1.2, k.ink, come(k.step * 3), name.px, false)); }
   }
   if (c.kind === "quote") {
@@ -62,7 +65,7 @@ export function drawCard(pen: Ink, w: number, h: number, c: Card, k: Look, t: nu
     if (by) { const y = b.y + pad + mark + rows.length * px * 1.2 + by.px * 0.55, e = come(0.2 + rows.length * k.step); block({ x: b.x + pad, y, w: unit * 0.09 * e, h: unit * 0.007 }, k.accent, 1); font(by.px); by.rows.forEach((r, i) => write(r, b.x + pad, y + by.px * 0.3 + (i + 1) * by.px * 1.25, k.soft, e, by.px, false)); }
   }
   if (c.kind === "points") {
-    const pad = unit * 0.07, room = area.w - pad * 2, head = c.text?.trim() ? fits(up(c.text), unit * 0.085, room, 2) : null, items = (c.items ?? []).slice(0, 4).map((x) => fits(x, unit * 0.058, room - unit * 0.1, 2)), px = Math.min(...items.map((i) => i.px)), rows = items.map((_, i) => fits(c.items![i], px, room - unit * 0.1, 2).rows), gap = px * 0.5;
+    const pad = unit * 0.07, room = area.w - pad * 2, head = c.text?.trim() ? fits(up(c.text), unit * 0.085, room, 2) : null, items = (c.items ?? []).slice(0, 4).map((x) => fits(x, unit * 0.058, room - unit * 0.1, 2)), { px, rows } = alike((c.items ?? []).slice(0, 4), Math.min(...items.map((i) => i.px)), room - unit * 0.1, 2), gap = px * 0.5;
     const high = pad * 2 + (head ? head.rows.length * head.px * 1.15 + px * 0.5 : 0) + rows.reduce((a, r) => a + r.length * px * 1.2, 0) + gap * (rows.length - 1), b = panel(high, Math.max(head ? measure(head.px, head.rows) : 0, measure(px, rows.flat()) + unit * 0.1));
     let y = b.y + pad;
     if (head) { font(head.px); head.rows.forEach((r, i) => write(r, b.x + pad, y + (i + 0.85) * head.px * 1.15, k.ink, come(0.08 + i * k.step), head.px)); y += head.rows.length * head.px * 1.15 + px * 0.5; }
@@ -74,18 +77,18 @@ export function drawCard(pen: Ink, w: number, h: number, c: Card, k: Look, t: nu
     });
   }
   if (c.kind === "number") {
-    const pad = unit * 0.07, room = area.w - pad * 2, n = numberIn(c.text ?? "")!, show = (v: number) => `${n.before}${n.comma ? v.toLocaleString("en-US", { minimumFractionDigits: n.places, maximumFractionDigits: n.places }) : v.toFixed(n.places)}${n.after}`, { px } = fits(show(n.value), unit * 0.26, room, 1), sub = c.sub?.trim() ? fits(up(c.sub), unit * 0.06, room, 2) : null, b = panel(pad * 1.7 + px * 1.02 + (sub ? sub.rows.length * sub.px * 1.25 : 0), Math.max(measure(px, [show(n.value)]), sub ? measure(sub.px, sub.rows) : 0));
-    const e = soft((t - 0.1) / 1.1), now = show(t > 1.2 ? n.value : n.value * e), land = 1 + 0.06 * Math.sin(Math.PI * clamp((t - 1.15) / 0.22));
+    const pad = unit * 0.07, room = area.w - pad * 2, n = numberIn(c.text ?? "")!, whole = (c.text ?? "").trim(), { px } = fits(whole, unit * 0.26, room, 1), sub = c.sub?.trim() ? fits(up(c.sub), unit * 0.06, room, 2) : null, b = panel(pad * 1.7 + px * 1.02 + (sub ? sub.rows.length * sub.px * 1.25 : 0), Math.max(measure(px, [whole]), sub ? measure(sub.px, sub.rows) : 0));
+    const e = soft((t - 0.1) / 1.1), now = t > 1.2 ? whole : `${n.before}${n.at(n.value * e)}${n.after}`, land = 1 + 0.06 * Math.sin(Math.PI * clamp((t - 1.15) / 0.22));
     font(px); pen.textAlign = "center"; pen.save(); pen.translate(w / 2, b.y + pad * 0.85 + px * 0.82); pen.scale(land, land); write(now, 0, 0, k.accent, come(0.05), px); pen.restore();
     if (sub) { font(sub.px); sub.rows.forEach((r, i) => write(r, w / 2, b.y + pad * 0.85 + px * 1.02 + (i + 0.9) * sub.px * 1.25, k.ink, come(0.3 + i * k.step), sub.px, false)); }
   }
   if (c.kind === "bars") {
-    const pad = unit * 0.07, room = area.w - pad * 2, head = c.text?.trim() ? fits(up(c.text), unit * 0.075, room, 2) : null, v = c.values ?? [], names = c.items ?? [], top = Math.max(...v, 1e-9), most = v.indexOf(top), gap = room * 0.05, wide = (room - gap * (v.length - 1)) / v.length, label = Math.min(unit * 0.045, ...names.map((x) => fits(x, unit * 0.045, wide, 1).px)), plot = Math.min(unit * 0.55, area.h * 0.5), numbers = unit * 0.05;
+    const pad = unit * 0.07, room = area.w - pad * 2, head = c.text?.trim() ? fits(up(c.text), unit * 0.075, room, 2) : null, v = c.values ?? [], names = c.items ?? [], top = Math.max(...v, 1e-9), most = v.indexOf(top), gap = room * 0.05, wide = (room - gap * (v.length - 1)) / v.length, label = Math.min(unit * 0.045, ...names.map((x) => fits(x, unit * 0.045, wide, 1).px)), plot = Math.min(unit * 0.55, area.h * 0.5), say = (x: number) => x.toFixed(Number.isInteger(x) ? 0 : 1), numbers = Math.min(unit * 0.05, ...v.map((x) => fits(say(x), unit * 0.05, wide + gap * 0.6, 1).px));
     const b = panel(pad * 2 + (head ? head.rows.length * head.px * 1.15 + numbers * 0.5 : 0) + numbers * 1.4 + plot + label * 1.7);
     let y = b.y + pad;
     if (head) { font(head.px); head.rows.forEach((r, i) => write(r, b.x + pad, y + (i + 0.85) * head.px * 1.15, k.ink, come(0.08 + i * k.step), head.px)); y += head.rows.length * head.px * 1.15 + numbers * 0.5; }
     const base = y + numbers * 1.4 + plot; pen.textAlign = "center";
-    v.forEach((x, i) => { const e = soft((t - 0.25 - i * Math.max(0.1, k.step)) / 0.6), high = plot * (x / top) * e, at = b.x + pad + i * (wide + gap), colour = i === most ? k.accent : k.soft; shine(colour, unit * 0.06, 0.6); block({ x: at, y: base - high, w: wide, h: high }, colour, 1, wide * 0.3 * k.corner); pen.shadowBlur = 0; const places = Number.isInteger(x) ? 0 : 1; font(numbers); write((x * e).toFixed(places), at + wide / 2, base - high - numbers * 0.35, k.ink, e * 2, numbers, false); font(label); write(names[i], at + wide / 2, base + label * 1.35, k.ink, come(0.15 + i * k.step), label, false); });
+    v.forEach((x, i) => { const e = soft((t - 0.25 - i * Math.max(0.1, k.step)) / 0.6), high = plot * (x / top) * e, at = b.x + pad + i * (wide + gap), colour = i === most ? k.accent : k.soft; shine(colour, unit * 0.06, 0.6); block({ x: at, y: base - high, w: wide, h: high }, colour, 1, wide * 0.3 * k.corner); pen.shadowBlur = 0; font(numbers); write(e < 1 && Number.isInteger(x) ? say(Math.round(x * e)) : (x * e).toFixed(Number.isInteger(x) ? 0 : 1), at + wide / 2, base - high - numbers * 0.35, k.ink, e * 2, numbers, false); font(label); write(names[i], at + wide / 2, base + label * 1.35, k.ink, come(0.15 + i * k.step), label, false); });
     block({ x: b.x + pad, y: base, w: room, h: Math.max(2, unit * 0.004) }, k.ink, come());
   }
   pen.restore(); pen.globalAlpha = 1;

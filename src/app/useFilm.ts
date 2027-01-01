@@ -26,11 +26,11 @@ export function useFilm(clips: Clip[]) {
   const [lines, setLines] = useState<Word[] | null>(null), forgetAll = () => { setDraft(null); setLines(null); };
   const canvas = useRef<HTMLCanvasElement>(null), control = useRef<AbortController | null>(null), urls = useRef<string[]>([]);
   useEffect(() => () => { control.current?.abort(); urls.current.forEach((u) => URL.revokeObjectURL(u)); }, []);
-  const done = at.kind === "done" ? at : null, plan = draft ?? done?.film.plan ?? null, items = () => clips.map((x) => x.item!);
+  const done = at.kind === "done" ? at : null, plan = draft ?? done?.film.plan ?? null, items = () => clips.map((x) => x.item ?? { id: x.id, kind: x.kind, seconds: x.seconds, looks: [] }); // one picked just now was not looked at yet
   const set = (w: Partial<Wants>) => setWants((x) => ({ ...x, ...w }));
 
   const run = async (w: Wants, o: { plan?: Plan; asked?: Change[]; notes?: string[] } = {}) => {
-    const last = done, old = last ?? whole(held), c = (control.current = new AbortController()), cards = wants.cards, hand = Boolean(draft || held?.draft || old?.film.plan.hand);
+    const last = done, old = last ?? whole(held), shown = draft ?? held?.draft ?? (last ?? held)?.film.plan, seen = last ? wants.cards : held?.cards, mends = last ? lines && { lines, film: last.film } : held?.lines && { lines: held.lines, film: held.film }, c = (control.current = new AbortController()), cards = wants.cards, hand = Boolean(draft || held?.draft || old?.film.plan.hand);
     setWants(w); setWrong(""); setAt({ kind: "work", step: "look", part: 0 });
     window.scrollTo({ top: 0 });
     // The screen stays on; a phone drops that when the page is left for a moment, so it is asked for again on return.
@@ -41,10 +41,10 @@ export function useFilm(clips: Clip[]) {
     try {
       // Captions put right by hand are never lost: with a voice-over they stay as long as its words do, whoever speaks; else they go with their clips into
       // the new cut. While captions are off they wait.
-      const mended: Mended | undefined = last && lines ? { words: lines, plan: last.film.plan, say: last.film.wants.say, long: last.film.spoke } : (last ?? old)?.mended;
+      const mended: Mended | undefined = mends ? { words: mends.lines, plan: mends.film.plan, say: mends.film.wants.say, long: mends.film.spoke } : (last ?? held)?.mended;
       const fits = mended && mended.say.trim() === w.say.trim(), mine = w.captions && fits ? mended : undefined, spoke = mine?.long ? { words: mine.words, long: mine.long } : undefined, keep = mine && !spoke ? { words: mine.words, plan: mine.plan } : undefined;
       const said = !mine && o.plan && o.plan === last?.film.plan && same(w, last.film.wants, SAID) && last.film.said.length ? last.film.said : undefined;
-      const film = await make({ plan: o.plan, asked: o.asked, from: old?.film.plan, ...(await helpers()), clips, wants: w, said, keep, spoke, canvas: canvas.current!, signal: c.signal, onStep: (step, part) => setAt({ kind: "work", step, part }) });
+      const film = await make({ plan: o.plan, asked: o.asked, from: shown, fromCards: seen, ...(await helpers()), clips, wants: w, said, keep, spoke, canvas: canvas.current!, signal: c.signal, onStep: (step, part) => setAt({ kind: "work", step, part }) });
       if (hand && !o.plan) film.notes.push("The shots are chosen anew, so the changes you made to single shots are not in this one.");
       film.notes.push(...(o.notes ?? []));
       const url = URL.createObjectURL(film.blob), keepUrls = [url, ...(old ? [old.url] : [])];

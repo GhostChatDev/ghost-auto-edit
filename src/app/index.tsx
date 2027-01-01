@@ -28,7 +28,8 @@ const NAME = "Ghost Auto Edit";
 const MOST = 20;
 const SAYS: Record<Step, string> = { look: "Looking for the best moments", music: "Writing the music", film: "Cutting your film", check: "Playing it back to check" };
 type Prompted = { was: Wants; did: Partial<Wants> } | null;
-const withoutPrompt = (now: Wants, p: Prompted): Wants => (p ? { ...now, ...Object.fromEntries((Object.keys(p.did) as (keyof Wants)[]).filter((k) => JSON.stringify(now[k]) === JSON.stringify(p.did[k])).map((k) => [k, p.was[k]])) } : now);
+const plainly = (k: keyof Wants, v: unknown) => JSON.stringify(v, (key, x) => (k === "cards" && key === "shot" ? 0 : x)); // where a card went by itself is nobody's choice
+const withoutPrompt = (now: Wants, p: Prompted): Wants => (p ? { ...now, ...Object.fromEntries((Object.keys(p.did) as (keyof Wants)[]).filter((k) => plainly(k, now[k]) === plainly(k, p.did[k])).map((k) => [k, p.was[k]])) } : now);
 
 export default function AutoEdit() {
   const [clips, setClips] = useState<Clip[]>([]), [bad, setBad] = useState<Bad[]>([]), [opening, setOpening] = useState(0), [saving, setSaving] = useState(false), [hears, setHears] = useState(false);

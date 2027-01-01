@@ -46,7 +46,7 @@ As an MCP server: `node mcp.mjs` (`AUTO_EDIT_FOLDER` is where films go).
 `prompts` lists ready ones; `understand` says what a sentence would do without making anything. Exact changes name the shot and the time:
 `Use clip 3 from 0:05 in shot 2.` `Shot 4 lasts 2 seconds.` `Take out shot 5.` `Shot 1 closer.` `Swap shots 2 and 3.` `Black and white.`
 Cards, looks and changes between shots: `Name "Ana, baker" in shot 2.` `Price "$12" for "Blue mug" in shot 3.` `Quote "Best bread" by "Ben".` `Points "Light, Strong, Dry inside".` `Countdown from 3.` `Chart "Orders" "Mon 3, Tue 5".` `Words "Made by hand" in shot 4.` `Neon look.` `Whip transitions.` `Confetti at the end.` `No cards.`
-A card goes along when its shot moves. Without a shot it goes where it fits.
+A card goes along when its shot moves. Without a shot it goes where it fits. To change one: `Change the price in shot 3 to "$15".` `Put the quote in shot 4.` `Remove the price card in shot 3.`
 Captions come from the voice-over (`say`), or from words you give with their times (`said`): this studio does not listen to the clips.
 Several changes in one sentence all mean the shot numbers you see now. `Without clip 3`, `start with clip 2` stay so for every later version.
 What it did not understand is said in the answer: put it in other words, or use `wants` and `shots`.
