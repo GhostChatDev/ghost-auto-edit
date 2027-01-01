@@ -1,0 +1,153 @@
+// What the studio can do, for the plain command (studio.mjs) and for MCP (mcp.mjs). Each tool: what it says of itself, its
+// arguments, and the work. Films are made by the same engine as in the app (engine/index.html), in a Chrome without a window.
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, extname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { FIXES, LENGTHS, PROMPTS, STYLES, STYLE_IDS, WANTS, ask } from './engine/brain.mjs';
+import { openPage } from './chrome.mjs';
+import { hasFfmpeg, measure, probe, readable, shrink, withAac } from './ffmpeg.mjs';
+import { project } from './hyperframes.mjs';
+
+const HERE = dirname(fileURLToPath(import.meta.url)), ENGINE = join(HERE, 'engine/index.html');
+class Refused extends Error {}
+const no = (text) => { throw new Refused(text); };
+const str = (says, more = {}) => ({ type: 'string', description: says, ...more }), num = (says, more = {}) => ({ type: 'number', description: says, ...more }), bool = (says) => ({ type: 'boolean', description: says });
+const FILES = { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 20, description: 'Photos and videos on this computer, 1 to 20. The first is clip 1.' };
+const WANT = {
+  type: 'object', additionalProperties: false, description: 'The same as the prompt, as exact values. Wins over the prompt.',
+  properties: {
+    style: str('The look, the music and the rhythm', { enum: STYLE_IDS }), shape: str('upright 1080x1920, square 1080x1080, wide 1920x1080', { enum: ['upright', 'square', 'wide'] }), seconds: num('The longest the film may be', { enum: LENGTHS }),
+    words: str('Big words at the start', { maxLength: 80 }), end: str('Big words at the end', { maxLength: 80 }), say: str('Voice-over, spoken by a voice made of math', { maxLength: 400 }), speaker: str('Who speaks', { enum: ['her', 'him', 'robot'] }),
+    sound: str("music; both: music and the clips' own sound; clips: no music", { enum: ['music', 'both', 'clips'] }), effects: bool('Small sounds on the cuts'), captions: bool('Captions, from the voice-over or from `said`'),
+    pace: num('-1 slower cuts, 0, 1 faster', { enum: [-1, 0, 1] }), inTurn: bool('Keep the clips in the order given'), light: num('-1 darker to 1 brighter', { minimum: -1, maximum: 1 }), warm: num('-1 cooler to 1 warmer', { minimum: -1, maximum: 1 }), colour: num('-1 black and white to 1 strong', { minimum: -1, maximum: 1 }), seed: num('Another number: another song and another choice', { minimum: 1, maximum: 9999 }),
+  },
+};
+const n = (says) => num(says, { minimum: 1, maximum: 400 });
+const SHOTS = { type: 'array', minItems: 1, maxItems: 120, description: 'Every shot said exactly, one after the other; then nothing is chosen for you.', items: { type: 'object', additionalProperties: false, required: ['clip', 'seconds'], properties: { clip: n('Number of the clip'), from: num('Second of the clip where the shot starts', { minimum: 0 }), seconds: num('How long', { minimum: 0.2, maximum: 60 }), zoom: num('1 to 3, closer', { minimum: 1, maximum: 3 }), across: num('What stays in the picture when it is cut to shape: 0 left to 1 right', { minimum: 0, maximum: 1 }), down: num('0 top to 1 bottom', { minimum: 0, maximum: 1 }) } } };
+const CHANGES = { type: 'array', maxItems: 60, description: 'Exact changes, done in this order. Shots and clips count from 1. {"do":"out","shot":2} {"do":"swap","shot":1,"with":3} {"do":"move","shot":5,"to":1} {"do":"length","shot":2,"seconds":3} or "by":-0.5, {"do":"moment","shot":3} another moment of the same clip, {"do":"from","shot":3,"from":4.5} {"do":"clip","shot":1,"clip":4,"from":2} {"do":"zoom","shot":2,"zoom":1.3} {"do":"open","clip":2} {"do":"close","clip":5}', items: { type: 'object', additionalProperties: false, required: ['do'], properties: { do: str('What', { enum: ['out', 'swap', 'move', 'length', 'moment', 'from', 'clip', 'zoom', 'open', 'close'] }), shot: n('Shot'), with: n('The other shot'), to: n('New place'), seconds: num('New length', { minimum: 0.2, maximum: 60 }), by: num('Longer or shorter by', { minimum: -60, maximum: 60 }), clip: n('Clip'), from: num('Second of the clip', { minimum: 0 }), zoom: num('1 to 3', { minimum: 1, maximum: 3 }) } } };
+const SAID = { type: 'array', maxItems: 600, description: 'Captions you know: words with the second of the FILM they are said at.', items: { type: 'object', additionalProperties: false, required: ['at', 'to', 'text'], properties: { at: num('Start', { minimum: 0 }), to: num('End', { minimum: 0 }), text: str('One word', { maxLength: 60 }) } } };
+const PROMPT = str('In plain words, for example: Promo for Reels, 15 seconds. Start with "Big sale". Another moment for shot 3. What stands in quotes is taken word for word. See the tool prompts.', { maxLength: 2000 });
+const MB = num('The biggest the file may be, in MB', { minimum: 1, maximum: 2000 });
+const OUT = str('Where the film goes, ending in .mp4'), FILM = str('A film this studio made, the .mp4 (its .film.json stands beside it)');
+
+/** The argument against its schema: the first thing that is wrong, in words. */
+export function wrongIn(v, s, at = '') {
+  const is = Array.isArray(v) ? 'array' : v === null ? 'null' : typeof v, name = at || 'The arguments';
+  if (s.type !== is) return `${name} must be ${/^[ao]/.test(s.type) ? 'an' : 'a'} ${s.type}.`;
+  if (s.enum && !s.enum.includes(v)) return `${name} must be one of: ${s.enum.join(', ')}.`;
+  if (is === 'number' && (!Number.isFinite(v) || v < (s.minimum ?? -Infinity) || v > (s.maximum ?? Infinity))) return `${name} must be ${s.minimum ?? 'any'} to ${s.maximum ?? 'any'}.`;
+  if (is === 'string' && v.length > (s.maxLength ?? 4000)) return `${name} is too long, ${s.maxLength ?? 4000} letters at most.`;
+  if (is === 'array') { if (v.length < (s.minItems ?? 0) || v.length > (s.maxItems ?? 1000)) return `${name} must have ${s.minItems ?? 0} to ${s.maxItems} entries.`; for (const [i, x] of v.entries()) { const w = wrongIn(x, s.items, `${at}[${i + 1}]`); if (w) return w; } }
+  if (is === 'object') {
+    for (const k of s.required ?? []) if (v[k] === undefined) return `${at ? `${at}.` : ''}${k} is missing.`;
+    for (const [k, x] of Object.entries(v)) { const p = s.properties?.[k]; if (!p) return `${at ? `${at}.` : ''}${k} is not known here. Known: ${Object.keys(s.properties ?? {}).join(', ')}.`; const w = wrongIn(x, p, `${at ? `${at}.` : ''}${k}`); if (w) return w; }
+  }
+  return null;
+}
+
+const jsonOf = (film) => film.replace(/\.mp4$/i, '.film.json');
+const outOf = (out) => { const p = resolve(out); if (extname(p).toLowerCase() !== '.mp4') no('out must end in .mp4.'); return p; };
+const filesOf = (files) => files.map((f, i) => { const p = resolve(f); if (!existsSync(p) || !statSync(p).isFile()) no(`File ${i + 1} is not there: ${f}`); return p; });
+function memory(film) {
+  const p = jsonOf(resolve(film));
+  if (p === resolve(film) || !existsSync(p)) no(`${film}: no ${basename(p)} beside it. Only films made by this studio can be changed; make one with make_film.`);
+  let m; try { m = JSON.parse(readFileSync(p, 'utf8')); } catch { no(`${p} can't be read.`); }
+  if (m.made !== 'ghost-auto-edit' || !m.plan?.shots || !Array.isArray(m.files)) no(`${p} is not a film of this studio.`);
+  return m;
+}
+const s1 = (x) => `${x.toFixed(1)} s`;
+const shotTable = (p, files) => p.shots.map((s, i) => `shot ${i + 1}: ${s1(s.start / p.fps)} to ${s1((s.start + s.frames) / p.fps)}, clip ${s.item}${/\.(jpe?g|png|webp|heic|avif|gif)$/i.test(files[s.item - 1]) ? ' (photo)' : ` from ${s1(s.from)}`}${s.zoom ? `, zoom ${s.zoom.toFixed(2)}` : ''}${s.voice ? `, over the voice of clip ${s.voice.item}` : ''}`).join('\n');
+
+/** The engine with these files open. What Chrome can't open, ffmpeg turns into what it can. */
+async function withClips(files, ctx, job) {
+  const first = [];
+  for (const f of files) { const p = /\.(mp4|mov|m4v|webm|mkv|avi|3gp|mts|m2ts|wmv|flv|mpg|mpeg)$/i.test(f) ? await probe(f) : null; first.push(p?.video && /^(hevc|prores|mpeg2video|mpeg4|wmv\w*|mjpeg|dvvideo)$/.test(p.video.codec) ? await (ctx.progress('getting a clip ready'), readable(f, { picture: true }, ctx.signal)) : f); }
+  const attempt = async (use) => { const page = await openPage(ENGINE, { told: ctx.progress, signal: ctx.signal }); try { await page.give(use); return { page, seen: await page.run('look') }; } catch (e) { await page.close(); throw e; } };
+  let { page, seen } = await attempt(first);
+  const again = await Promise.all(seen.map(async (c, i) => { if (!hasFfmpeg() || first[i] !== files[i]) return null; if (c.bad) return { picture: true }; if (c.kind === 'video' && !c.sound && (await probe(files[i]))?.audio) return { picture: false }; return null; }));
+  if (again.some(Boolean)) {
+    await page.close();
+    const use = [];
+    for (const [i, a] of again.entries()) use.push(a ? await readable(files[i], a, ctx.signal).catch(() => files[i]) : first[i]);
+    ({ page, seen } = await attempt(use));
+  }
+  try { const bad = seen.find((c) => c.bad); if (bad) no(`Clip ${bad.clip} (${basename(files[bad.clip - 1])}): ${bad.bad}`); return await job(page, seen.map((c, i) => ({ ...c, name: basename(files[i]) }))); } finally { await page.close(); }
+}
+async function take(page, size, to) { const parts = [], step = 6_000_000; for (let at = 0; at < size; at += step) parts.push(Buffer.from(await page.run('piece', at, step), 'base64')); mkdirSync(dirname(to), { recursive: true }); writeFileSync(to, Buffer.concat(parts)); }
+
+async function film(files, out, want, ctx, extra = {}) {
+  const t = Date.now();
+  return withClips(files, ctx, async (page) => {
+    const f = await page.run('film', want).catch((e) => { throw ctx.signal?.aborted || /^(Chrome|The engine)/.test(e.message) ? e : new Refused(e.message); });
+    await take(page, f.bytes, out);
+    ctx.progress('finishing the sound');
+    const aac = f.sound === 'aac' || (f.sound && hasFfmpeg() && (await withAac(out, ctx.signal)));
+    const big = extra.mb && statSync(out).size > extra.mb * 1e6, small = big && hasFfmpeg() && (ctx.progress('making the file smaller'), await shrink(out, extra.mb, f.plan.seconds, ctx.signal));
+    const sheet = out.replace(/\.mp4$/i, '.sheet.jpg');
+    writeFileSync(sheet, Buffer.from(f.sheet, 'base64'));
+    writeFileSync(jsonOf(out), JSON.stringify({ made: 'ghost-auto-edit', version: 1, files, wants: f.wants, plan: f.plan, said: f.said, width: f.width, height: f.height }, null, 1));
+    const lines = [`Made ${out}: ${s1(f.plan.seconds)}, ${f.width} x ${f.height}, ${f.plan.shots.length} shots, style ${STYLES[f.wants.style].name}, ${(statSync(out).size / 1e6).toFixed(1)} MB, in ${Math.round((Date.now() - t) / 1000)} s.`,
+      ...(extra.read ? readBack(extra.read) : []), ...f.notes.map((x) => `Not done: ${x}`),
+      ...(f.plan.seconds < f.wants.seconds * 0.6 && !want.shots && !want.plan ? ['Shorter than asked: with these clips a longer film would drag. More clips make a longer one; your own `shots` or a slower pace too.'] : []), ...(f.left ? [`${f.left} clip(s) are not in it: nearly the same as another, too short, or no room.`] : []), ...(f.quiet ? ['No captions: there is no voice-over, and no words were given in `said`.'] : []),
+      ...(big && !small ? [`It is bigger than ${extra.mb} MB, and ${hasFfmpeg() ? 'so small it would look bad: make it shorter' : 'only ffmpeg can make it smaller'}.`] : []), ...(!aac ? ['Its sound is Opus, which some apps play silent: install ffmpeg for AAC.'] : []), `Checks: ${f.wrong.length ? `NOT GOOD: ${f.wrong.join('; ')}` : 'length, every shot, sound: good'}.`, shotTable(f.plan, files), `Look at the picture of its shots before you hand it over: ${sheet}`, `To change it: change_film {"film":"${out}", "prompt":"Another moment for shot 3"}`];
+    return { text: lines.join('\n'), pictures: [sheet], ok: !f.wrong.length };
+  });
+}
+const readBack = (a) => [...(a.did.length ? [`Understood: ${a.did.join('; ')}.`] : []), ...(a.unsure.length ? [`NOT understood, so not done: ${a.unsure.join('; ')}.`] : [])];
+const CUT = ['style', 'seconds', 'pace', 'inTurn', 'seed'];
+
+export const TOOLS = [
+  { name: 'look_at_clips', long: true, says: 'Start here. Looks at photos and videos and says what is in them: length, size, sound, where somebody speaks, and the best moments with points. Gives a picture of those moments to look at. Changes nothing.',
+    args: { type: 'object', additionalProperties: false, required: ['files'], properties: { files: FILES, sheet: str('Where the picture goes, ending in .jpg (else beside the first file, in the current folder)') } },
+    run: async ({ files, sheet }, ctx) => withClips(filesOf(files), ctx, async (page, seen) => {
+      const to = resolve(sheet ?? 'clips.sheet.jpg');
+      if (!/\.jpe?g$/i.test(to)) no('sheet must end in .jpg.');
+      const r = await page.run('study');
+      mkdirSync(dirname(to), { recursive: true }); writeFileSync(to, Buffer.from(r.sheet, 'base64'));
+      return { pictures: [to], text: seen.map((c, i) => `clip ${c.clip}: ${c.name}, ${c.kind === 'photo' ? 'photo' : s1(c.seconds)}, ${c.width} x ${c.height}${c.kind === 'video' ? `, ${c.sound ? (r.clips[i].speech.length ? `sound or speech at ${r.clips[i].speech.slice(0, 12).map(([a, b]) => `${a}-${b}`).join(', ')}` : 'sound, nobody speaks') : 'no sound'}; best moments ${r.clips[i].best.map((b) => `${b.at} s (${b.points})`).join(', ')}` : ''}${r.clips[i].light < 0.2 ? '; dark' : ''}`).join('\n') };
+    }) },
+  { name: 'make_film', long: true, says: 'Makes a film from photos and videos: chooses the best moments, cuts them on the beat, adds music, effects, words and a voice-over made by math. Say it with `prompt`, with exact `wants`, or give every shot yourself in `shots`. Gives the .mp4, a picture of its shots and a .film.json it can be changed by.',
+    args: { type: 'object', additionalProperties: false, required: ['files', 'out'], properties: { files: FILES, out: OUT, prompt: PROMPT, wants: WANT, shots: SHOTS, changes: CHANGES, said: SAID, max_mb: MB } },
+    run: async ({ files, out, prompt = '', wants = {}, shots, changes = [], said, max_mb: mb }, ctx) => { const a = ask(prompt), list = filesOf(files), to = outOf(out); if (list.includes(to)) no('out is one of the files; give the film another name.'); return film(list, to, { wants: { ...WANTS, ...a.wants, ...wants, ...(said?.length ? { captions: true } : {}) }, out: a.out, changes: [...a.changes, ...changes], shots, said: said?.length ? said : undefined }, ctx, { read: prompt ? a : null, mb }); } },
+  { name: 'change_film', long: true, says: 'Changes a film made here, exactly: only the shots, words, sounds or colours you name; all else stays as it was. With `prompt` ("Use clip 4 from 0:02 in shot 1"), `changes` or `wants`. Another style, length or pace cuts it anew.',
+    args: { type: 'object', additionalProperties: false, required: ['film'], properties: { film: FILM, out: str('Where the changed film goes (else the old one is replaced)'), prompt: PROMPT, changes: CHANGES, wants: WANT, said: SAID, max_mb: MB } },
+    run: async ({ film: f, out, prompt = '', changes = [], wants = {}, said, max_mb: mb }, ctx) => {
+      const m = memory(f), a = ask(prompt), now = { ...m.wants, ...a.wants, ...wants, ...(said?.length ? { captions: true } : {}) };
+      if (a.again) now.seed = (m.wants.seed ?? 1) + 1;
+      const all = [...a.changes, ...changes], anew = a.out.length > 0 || CUT.some((k) => now[k] !== m.wants[k]);
+      if (!all.length && !anew && !said?.length && JSON.stringify(now) === JSON.stringify(m.wants)) no([`Nothing to change was found.`, ...readBack(a)].join(' '));
+      return film(filesOf(m.files), outOf(out ?? f), { wants: now, out: a.out, changes: all, plan: anew ? undefined : m.plan, said: said?.length ? said : undefined }, ctx, { read: prompt ? a : null, mb });
+    } },
+  { name: 'check_film', long: true, says: 'Measures a finished film as an eye and an ear would: length, loudness, black or silent stretches, its shots. Needs ffmpeg.',
+    args: { type: 'object', additionalProperties: false, required: ['film'], properties: { film: FILM } },
+    run: async ({ film: f }, ctx) => {
+      const p = resolve(f);
+      if (!existsSync(p)) no(`${f} is not there.`);
+      if (!hasFfmpeg()) no('This needs ffmpeg, which is not here. make_film has played the film back and checked it already.');
+      const i = await probe(p), q = await measure(p, ctx.signal), m = existsSync(jsonOf(p)) && jsonOf(p) !== p ? memory(f) : null, bad = [];
+      if (!i?.video) no(`${f} is not a video.`);
+      if (!i.audio) bad.push('no sound'); else { if (q.loudness === null || q.loudness < -30) bad.push(`very quiet (${q.loudness} LUFS)`); if (q.peak > 0) bad.push(`too loud at its loudest (${q.peak} dB)`); if (q.silent.length) bad.push(`silent at ${q.silent.join(', ')} s`); }
+      if (q.black.length) bad.push(`black at ${q.black.map(([a, b]) => `${a}-${b}`).join(', ')} s`);
+      if (m && Math.abs(i.seconds - m.plan.seconds) > 0.2) bad.push(`${i.seconds.toFixed(2)} s long, planned were ${m.plan.seconds.toFixed(2)}`);
+      const sheet = p.replace(/\.mp4$/i, '.sheet.jpg');
+      return { ok: !bad.length, pictures: existsSync(sheet) ? [sheet] : [], text: [`${basename(p)}: ${s1(i.seconds)}, ${i.video.width} x ${i.video.height}, ${i.video.codec}, sound ${i.audio?.codec ?? 'none'}, ${q.loudness} LUFS.`, bad.length ? `NOT GOOD: ${bad.join('; ')}.` : 'Nothing wrong measured. Whether it is a good film only looking tells.', ...(m ? [shotTable(m.plan, m.files)] : [])].join('\n') };
+    } },
+  { name: 'prompts', says: 'Ready prompts for whole films and for exact changes, and the styles. Change what stands in quotes.', args: { type: 'object', additionalProperties: false, properties: {} },
+    run: async () => ({ text: ['Styles:', ...STYLE_IDS.map((id) => `- ${id}: ${STYLES[id].says}`), 'A whole film (make_film):', ...PROMPTS.map((p) => `- ${p.name}: ${p.text}`), 'An exact change (change_film):', ...FIXES.map((p) => `- ${p.name}: ${p.text}`)].join('\n') }) },
+  { name: 'understand', says: 'Says what a prompt would do, without making anything.', args: { type: 'object', additionalProperties: false, required: ['prompt'], properties: { prompt: PROMPT } },
+    run: async ({ prompt }) => { const a = ask(prompt); return { text: [...readBack(a), `wants ${JSON.stringify(a.wants)}`, ...(a.changes.length ? [`changes ${JSON.stringify(a.changes)}`] : [])].join('\n') || 'Nothing.' }; } },
+  { name: 'to_hyperframes', long: true, says: 'Writes a film made here as a HyperFrames project (HTML), to go on with its text, motion and graphics by hand or with the HyperFrames skills, and render it with `npx hyperframes render`.',
+    args: { type: 'object', additionalProperties: false, required: ['film', 'folder'], properties: { film: FILM, folder: str('A new or empty folder') } },
+    run: async ({ film: f, folder }, ctx) => { const m = memory(f), files = filesOf(m.files), to = resolve(folder); return withClips(files, ctx, async (page) => { const parts = await page.run('parts', m); await take(page, parts.bytes, join(to, 'assets/sound.wav')); const text = project(m, files, parts.places, to, { copy: copyFileSync }); return { text }; }).catch((e) => { throw e.code === 'FULL' ? new Refused(e.message) : e; }); } },
+];
+
+/** Runs one tool. Always gives { ok, text, pictures, code }; code 0 good, 1 red, 2 not understood. */
+export async function use(name, given = {}, { signal, progress = () => {} } = {}) {
+  if (name === 'help') { const t = TOOLS.find((x) => x.name === given?.tool); return { ok: true, code: 0, pictures: [], text: t ? `${t.name}: ${t.says}\n${JSON.stringify(t.args)}` : list() }; }
+  const tool = TOOLS.find((t) => t.name === name);
+  if (!tool) return { ok: false, code: 2, pictures: [], text: `There is no tool "${name}". There are: ${TOOLS.map((t) => t.name).join(', ')}.` };
+  const wrong = wrongIn(given, tool.args);
+  if (wrong) return { ok: false, code: 2, pictures: [], text: `${wrong} Its keys: help {"tool":"${name}"}` };
+  try { const r = await tool.run(given, { signal, progress }); return { pictures: [], ...r, ok: r.ok !== false, code: r.ok === false ? 1 : 0 }; } catch (e) { return { ok: false, code: 1, pictures: [], text: e instanceof Refused ? e.message : signal?.aborted ? 'Stopped.' : `It didn't work: ${e.message}` }; }
+}
+export const list = () => TOOLS.map((t) => `${t.name}: ${t.says}`).join('\n');

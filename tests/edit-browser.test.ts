@@ -16,8 +16,8 @@ test("files in, film out, in a browser", { timeout: 240_000 }, async (t) => {
       await p.getByLabel("Words at the start").fill("A day by the sea");
       await p.getByRole("button", { name: "Make my film" }).click();
       await p.getByRole("heading", { name: "Your film is ready" }).waitFor({ timeout: 180_000 });
-      const said = await p.locator(".ae-result dl").innerText();
-      t.diagnostic(said.replace(/\n/g, " "));
+      const said = (await p.locator(".ae-result dl").textContent())!;
+      t.diagnostic(said);
       assert.match(said, /All passed/);
       const [d] = await Promise.all([p.waitForEvent("download"), p.getByRole("button", { name: "Save" }).click()]);
       const file = process.env.KEEP_FILM ?? join(out, "film.mp4");
@@ -32,11 +32,13 @@ test("files in, film out, in a browser", { timeout: 240_000 }, async (t) => {
       const peak = await p.evaluate(async (b64) => { const b = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(Uint8Array.from(atob(b64), (x) => x.charCodeAt(0)).buffer); return b.getChannelData(0).reduce((a, x) => Math.max(a, Math.abs(x)), 0); }, readFileSync(file).toString("base64"));
       assert.ok(peak > 0.3, `peak ${peak}`);
     });
-    await t.test("another version is another film; stopping goes back with the clips still there", async () => {
+    await t.test("another version is another film; stopping goes back to the one that was there", async () => {
       await p.getByRole("button", { name: "Another version" }).click();
       await p.getByRole("button", { name: "Stop" }).click();
-      await p.getByText("5 clips ready").waitFor();
+      await p.getByRole("heading", { name: "Your film is ready" }).waitFor();
       assert.equal(await p.evaluate(() => document.activeElement?.tagName), "H1", "the focus isn't lost");
+      await p.getByRole("button", { name: "Clips and style" }).click();
+      await p.getByText("5 clips ready").waitFor();
     });
   });
 });

@@ -1,14 +1,29 @@
 // Makes the film on the device: picture by picture on a canvas, into the phone's own encoder, into an MP4. How long a
 // picture takes to draw doesn't matter: a slow phone takes longer and the film is the same.
 import { AudioBufferSink, AudioBufferSource, BlobSource, BufferTarget, CanvasSource, ALL_FORMATS, Input, Mp4OutputFormat, Output, Quality, canEncodeVideo, getFirstEncodableAudioCodec, type AudioCodec } from "mediabunny";
-import { camera, crop, even, SIZES, type Shape } from "./frame.ts";
-import { measure, paper, pictures, type Clip, type Pen } from "./open.ts";
-import { makePlan, type Plan, type Shot } from "./plan.ts";
-import { BPM, RATE, song } from "./song.ts";
+import { change, exact, type Change, type Exact } from "./change.ts";
+import { camera, crop, SIZES, type Shape } from "./frame.ts";
+import type { Two } from "./mix.ts";
+import { listen, measure, paper, pictures, type Clip } from "./open.ts";
+import { big, caption, fontsOf, grade, join } from "./paint.ts";
+import { people, type Finder } from "./people.ts";
+import { makePlan, type Item, type Plan, type Shot } from "./plan.ts";
+import { RATE } from "./song.ts";
+import { LENGTHS, STYLES } from "./styles.ts";
+import { clipSound, endAt, track, VOICE_AT, type Voice } from "./track.ts";
+import type { Speaker, Wants } from "./wants.ts";
+import { captionLines, lineAt, type Word } from "./words.ts";
 
 export type Step = "look" | "music" | "film" | "check";
-export type Wish = { clips: Clip[]; shape: Shape; words: string; seed: number; canvas: HTMLCanvasElement; font: string; onStep: (s: Step, part: number) => void; signal: AbortSignal };
-export type Film = { blob: Blob; plan: Plan; width: number; height: number; sound: AudioCodec | null; left: number; took: Record<Step, number>; wrong: string[] };
+export type Wish = {
+  clips: Clip[]; wants: Wants; canvas: HTMLCanvasElement; onStep: (s: Step, part: number) => void; signal: AbortSignal;
+  out?: number[]; changes?: Change[]; // clips to leave out and exact changes, counted from 1 as they were picked
+  shots?: Exact[]; // every shot said exactly
+  plan?: Plan; said?: Word[]; // a cut list and captions that are there already: a changed film
+  speak?: (text: string, who: Speaker) => Promise<Voice>; find?: Finder; hearWords?: (sound: Float32Array, o: { signal?: AbortSignal; onPart?: (part: number) => void }) => Promise<Word[]>;
+};
+// notes: changes that could not be made, in words. said: the captions. quiet: captions were wanted and nobody was heard. left: clips that aren't in it.
+export type Film = { blob: Blob; plan: Plan; wants: Wants; said: Word[]; quiet: boolean; notes: string[]; width: number; height: number; sound: AudioCodec | null; left: number; took: Record<Step, number>; wrong: string[] };
 export class Trouble extends Error {}
 
 const BITS = 10_000_000; // a second of a 1080p film
@@ -21,48 +36,6 @@ async function size(shape: Shape): Promise<[number, number]> {
   const [w, h] = SIZES[shape];
   for (const s of [1, 2 / 3]) { const [a, b] = [Math.round((w * s) / 2) * 2, Math.round((h * s) / 2) * 2]; if (await canEncodeVideo("avc", { width: a, height: b, quality: new Quality({ bitrate: BITS * s * s }) })) return [a, b]; }
   throw new Trouble("This browser can't write a video. On an iPhone you need iOS 26 or newer; on Android or a computer, use Chrome.");
-}
-
-async function music(bars: number, seed: number): Promise<AudioBuffer> {
-  const s = song(bars, seed), to = 48_000, off = new OfflineAudioContext(2, Math.round((s.L.length / RATE) * to), to), b = off.createBuffer(2, s.L.length, RATE);
-  b.copyToChannel(Float32Array.from(s.L), 0); b.copyToChannel(Float32Array.from(s.R), 1);
-  const p = off.createBufferSource();
-  p.buffer = b; p.connect(off.destination); p.start();
-  return off.startRendering();
-}
-
-// The words at the start: each one rises in on its own, over a soft shadow, clear of the buttons phones lay over a video.
-function title(pen: Pen, w: number, h: number, words: string, font: string, t: number, until: number) {
-  const tall = h > w * 1.5, side = w * 0.1, room = w - side * 2;
-  const from = Math.round(Math.min(w, h) * 0.13), to = Math.round(from * 0.45);
-  let px = from, rows: string[] = [], fits = false;
-  // Smaller until it fits in four lines; if even small a word is too wide, the words are cut between letters.
-  for (const split of [false, true]) {
-    for (px = from; px >= (split ? 24 : to); px -= 4) {
-      pen.font = `700 ${px}px ${font}`;
-      rows = even(words, (l) => pen.measureText(l).width, room, split);
-      fits = rows.length <= 4 && rows.every((r) => pen.measureText(r).width <= room);
-      if (fits) break;
-    }
-    if (fits) break;
-  }
-  const line = px * 1.12, bottom = h * (tall ? 0.74 : 0.88), top = bottom - rows.length * line, gone = Math.min(1, Math.max(0, (until - t) / 0.2));
-  const shade = pen.createLinearGradient(0, top - px * 2, 0, h);
-  shade.addColorStop(0, "rgba(0,0,0,0)"); shade.addColorStop(0.45, `rgba(0,0,0,${0.55 * gone})`); shade.addColorStop(1, `rgba(0,0,0,${0.3 * gone})`);
-  pen.fillStyle = shade; pen.fillRect(0, 0, w, h);
-  pen.fillStyle = "#fff"; pen.textBaseline = "alphabetic"; pen.textAlign = "left";
-  const space = pen.measureText(" ").width;
-  let n = 0;
-  rows.forEach((row, r) => {
-    let x = side;
-    for (const word of row.split(" ")) {
-      const p = Math.min(1, Math.max(0, (t - 0.1 - n++ * 0.11) / 0.26)), e = 1 - (1 - p) ** 3;
-      pen.globalAlpha = e * gone;
-      pen.fillText(word, x, top + (r + 0.8) * line + (1 - e) * px * 0.5);
-      x += pen.measureText(word).width + space;
-    }
-  });
-  pen.globalAlpha = 1;
 }
 
 // Plays the finished file back: as long as planned, every shot there and none of them black, with its sound.
@@ -93,50 +66,103 @@ async function check(blob: Blob, plan: Plan, sound: boolean, signal: AbortSignal
   return wrong;
 }
 
-export async function make(o: Wish): Promise<Film> {
-  const { clips, canvas, signal, onStep } = o, took = { look: 0, music: 0, film: 0, check: 0 };
-  const timed = async <T>(s: Step, job: () => Promise<T>): Promise<T> => { onStep(s, 0); await pause(); signal.throwIfAborted(); const t = now(); try { return await job(); } finally { took[s] = now() - t; } };
-  const [w, h] = await size(o.shape);
+const mono16 = async (x: Two, seconds: number): Promise<Float32Array> => { // what the caption AI listens to
+  const off = new OfflineAudioContext(1, Math.round(seconds * 16_000), 16_000), b = off.createBuffer(2, x.L.length, RATE), s = off.createBufferSource();
+  b.copyToChannel(Float32Array.from(x.L), 0); b.copyToChannel(Float32Array.from(x.R), 1); s.buffer = b; s.connect(off.destination); s.start();
+  return (await off.startRendering()).getChannelData(0);
+};
 
-  const plan = await timed("look", async () => {
-    const items = [];
-    for (const [n, c] of clips.entries()) { signal.throwIfAborted(); items.push(await measure(c, () => signal.aborted)); onStep("look", (n + 1) / clips.length); }
-    signal.throwIfAborted();
-    return makePlan(items, { bpm: BPM, seed: o.seed });
+// Looks at every clip and says what is in it. Done once for each clip: another version is made from the same numbers.
+export async function study(clips: Clip[], o: Pick<Wish, "find" | "signal"> & { talk: boolean; onPart?: (part: number) => void }): Promise<Item[]> {
+  const stop = () => o.signal.aborted, items: Item[] = [];
+  for (const [n, c] of clips.entries()) {
+    o.signal.throwIfAborted();
+    items.push(await measure(c, stop));
+    if (o.talk) await listen(c, stop);
+    if (o.find) await people(c, o.find, stop).catch(() => {}); // without it the crop follows the details, as before
+    o.onPart?.((n + 1) / clips.length);
+  }
+  o.signal.throwIfAborted();
+  return items;
+}
+
+export async function make(o: Wish): Promise<Film> {
+  const { clips, wants, canvas, signal, onStep } = o, took = { look: 0, music: 0, film: 0, check: 0 }, stop = () => signal.aborted;
+  const timed = async <T>(s: Step, job: () => Promise<T>): Promise<T> => { onStep(s, 0); await pause(); signal.throwIfAborted(); const t = now(); try { return await job(); } finally { took[s] = now() - t; } };
+  const [w, h] = await size(wants.shape), voice = wants.say.trim() && o.speak ? await o.speak(wants.say, wants.speaker).then((v) => (v.wave.length ? v : undefined)) : undefined;
+  // A voice-over longer than the film makes the film longer, up to the next length there is.
+  const seconds = voice ? Math.max(wants.seconds, LENGTHS.find((l) => l >= voice.seconds + VOICE_AT + 0.5) ?? 60) : wants.seconds;
+
+  const notes: string[] = [];
+  if (wants.say.trim() && o.speak && !voice) notes.push("The voice reads English letters and numbers only, so there is no voice-over.");
+  let plan = await timed("look", async () => {
+    await Promise.all([...new Set([wants.style, "product", "talk"] as const)].flatMap(fontsOf).map((f) => document.fonts.load(f, `A${wants.words}${wants.end}`).catch(() => [])));
+    const items = await study(clips, { ...o, talk: wants.style === "talk", onPart: (p) => onStep("look", p) });
+    if (o.shots && !o.plan) { const p = exact(o.shots, items, { bpm: STYLES[wants.style].bpm, seed: wants.seed }); if (typeof p === "string") throw new Trouble(p); return p; }
+    return o.plan ?? makePlan(items.filter((_, n) => !o.out?.includes(n + 1)), { style: wants.style, seconds, seed: wants.seed, inTurn: wants.inTurn, pace: wants.pace, least: voice && voice.seconds + VOICE_AT + 0.5 });
   });
+  for (const c of plan ? o.changes ?? [] : []) { const next: Plan | string = change(plan!, clips.map((x) => x.item!), c, wants.seed); if (typeof next === "string") notes.push(next); else plan = next; }
   if (!plan) throw new Trouble("There isn't enough to make a film. Add a few more photos, or clips longer than one second.");
-  const tune = await timed("music", () => music(plan.bars, o.seed));
+
+  if (voice && voice.seconds + VOICE_AT > plan.seconds + 0.05) notes.push("The voice-over is longer than the film, so its end is cut off. Write fewer words, or make the film longer.");
+
+  let said: Word[] = o.said ?? [], quiet = false;
+  const tune = await timed("music", async () => {
+    // Captions without a voice-over are for what is said in the clips: then that must be heard too, even if only music was asked for.
+    const listen = wants.captions && !voice && Boolean(o.hearWords);
+    let own = wants.sound === "music" && wants.style !== "talk" && !listen ? undefined : await clipSound(plan, clips, stop);
+    if (wants.captions && !o.said) {
+      if (voice) said = voice.words.map((x) => ({ ...x, at: x.at + VOICE_AT, to: x.to + VOICE_AT }));
+      else if (own && o.hearWords) said = await o.hearWords(await mono16(own, plan.seconds), { signal, onPart: (p) => onStep("music", p * 0.8) });
+      signal.throwIfAborted();
+      quiet = !said.length;
+      if (listen && said.length && wants.style !== "talk") notes.push("Somebody speaks in your clips. The Talking style keeps every sentence whole and in order.");
+    }
+    const mix = listen && said.length && wants.sound === "music" && wants.style !== "talk" ? { ...wants, sound: "both" as const } : wants;
+    if (mix === wants && wants.sound === "music" && wants.style !== "talk") own = undefined;
+    const st = await track(plan, mix, clips, own, voice, signal), b = new AudioBuffer({ length: st.L.length, numberOfChannels: 2, sampleRate: RATE });
+    b.copyToChannel(Float32Array.from(st.L), 0); b.copyToChannel(Float32Array.from(st.R), 1);
+    return b;
+  });
+  const rows = wants.captions ? captionLines(said, plan.seconds) : [], style = STYLES[wants.style], ends = wants.end.trim() ? endAt(plan) : Infinity;
 
   const sound = await getFirstEncodableAudioCodec(["aac", "opus"], { numberOfChannels: 2, sampleRate: 48_000 });
   const target = new BufferTarget(), out = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target });
+  const before = Object.assign(document.createElement("canvas"), { width: w, height: h }), keep = before.getContext("2d", { alpha: false })!;
   await timed("film", async () => {
     Object.assign(canvas, { width: w, height: h });
     const pen = canvas.getContext("2d", { alpha: false })!;
     pen.imageSmoothingQuality = "high";
     const film = new CanvasSource(canvas, { codec: "avc", quality: new Quality({ bitrate: Math.round((BITS * w * h) / (1080 * 1920)) }), keyFrameInterval: 1 });
-    const heard = sound ? new AudioBufferSource({ codec: sound, quality: new Quality({ bitrate: 192_000 }) }) : null;
+    const heard = sound ? new AudioBufferSource({ codec: sound, quality: new Quality({ bitrate: 192_000 }), transform: { sampleRate: 48_000 } }) : null;
     out.addVideoTrack(film, { frameRate: plan.fps });
     if (heard) out.addAudioTrack(heard);
     await out.start();
     const playing = heard?.add(tune).then(() => heard.close());
     playing?.catch(() => {}); // seen below, once the pictures are done
-    const until = (WORD_BEATS * 60) / plan.bpm;
-    const frame = async (shot: Shot, n: number, c: Clip, pw: number, ph: number, draw: ((b: ReturnType<typeof crop>) => void) | null) => {
-      const cam = camera(shot, n, plan.fps, c.kind === "photo"), at = shot.start + n, t = at / plan.fps;
+    const until = Math.min((WORD_BEATS * 60) / plan.bpm, plan.seconds * 0.4);
+    const frame = async (shot: Shot, n: number, c: Clip, pw: number, ph: number, nth: number, draw: ((b: ReturnType<typeof crop>) => void) | null) => {
+      const cam = camera(shot, n, plan.fps, c.kind === "photo", style.land), at = shot.start + n, t = at / plan.fps;
       if (draw) { // a picture the clip lacks: the one before stays on the canvas, words and all
         paper(pen, w, h);
         draw(crop(pw, ph, w, h, cam.across, cam.down, cam.zoom));
-        if (o.words.trim() && t < until) title(pen, w, h, o.words, o.font, t, until);
+        grade(pen, w, h, wants.style, wants, lightOf(c, shot));
+        if (n === shot.frames - 1) keep.drawImage(canvas, 0, 0);
+        if (nth) join(pen, w, h, style.join, before, n, plan.fps, shot.frames, nth % 2 === 1);
+        const line = t < ends ? lineAt(rows, t) : undefined, title = wants.words.trim() && t < until;
+        if (title) big(pen, w, h, wants.words.trim(), wants.style, t, until - t);
+        else if (line) caption(pen, w, h, line, wants.style, t);
+        if (t >= ends) big(pen, w, h, wants.end.trim(), wants.style, t - ends, Infinity, true);
       }
       await film.add(t, 1 / plan.fps);
       if (at % 6 === 0) { onStep("film", at / plan.frames); await pause(); }
       signal.throwIfAborted();
     };
-    for (const shot of plan.shots) {
+    for (const [nth, shot] of plan.shots.entries()) {
       const c = clips.find((x) => x.id === shot.item)!;
       if (c.load) {
         const p = await c.load(w, h, shot.across, shot.down), here = { ...shot, across: p.across, down: p.down };
-        try { for (let n = 0; n < shot.frames; n++) await frame(here, n, c, p.picture.width, p.picture.height, (b) => pen.drawImage(p.picture, b.x, b.y, b.w, b.h, 0, 0, w, h)); } finally { p.close(); }
+        try { for (let n = 0; n < shot.frames; n++) await frame(here, n, c, p.picture.width, p.picture.height, nth, (b) => pen.drawImage(p.picture, b.x, b.y, b.w, b.h, 0, 0, w, h)); } finally { p.close(); }
         continue;
       }
       let n = 0, seen = false;
@@ -144,17 +170,19 @@ export async function make(o: Wish): Promise<Film> {
         try {
           if (p) seen = true;
           if (!seen) throw new Trouble(`“${c.name}” stopped playing in the middle. Take it out and try again.`);
-          await frame(shot, n++, c, p?.displayWidth ?? 1, p?.displayHeight ?? 1, p && ((b) => p.draw(pen, b.x, b.y, b.w, b.h, 0, 0, w, h)));
+          await frame(shot, n++, c, p?.displayWidth ?? 1, p?.displayHeight ?? 1, nth, p && ((b) => p.draw(pen, b.x, b.y, b.w, b.h, 0, 0, w, h)));
         } finally { p?.close(); }
       }
     }
     film.close();
     await playing;
     await out.finalize();
-  }).catch(async (e) => { if (out.state !== "finalized") await out.cancel().catch(() => {}); throw e; });
+  }).catch(async (e) => { if (out.state !== "finalized") await out.cancel().catch(() => {}); throw e; }).finally(() => { before.width = before.height = 0; });
 
   const blob = new Blob([target.buffer!], { type: "video/mp4" });
   const wrong = await timed("check", () => check(blob, plan, Boolean(sound), signal));
   signal.throwIfAborted();
-  return { blob, plan, width: w, height: h, sound, left: clips.length - new Set(plan.shots.map((s) => s.item)).size, took, wrong };
+  return { blob, plan, wants, said, quiet, notes, width: w, height: h, sound, left: clips.length - new Set(plan.shots.map((s) => s.item)).size, took, wrong };
 }
+// How light a shot was filmed, from the looks nearest to it.
+const lightOf = (c: Clip, s: Shot) => c.item?.looks.reduce((a, b) => (Math.abs(b.at - s.from) < Math.abs(a.at - s.from) ? b : a))?.light ?? 0.5;

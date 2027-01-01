@@ -14,12 +14,12 @@ export function crop(pw: number, ph: number, w: number, h: number, across: numbe
 }
 
 // A shot lands on the beat a little too close and settles in 0.3 seconds. A photo then goes on moving, slowly.
-export function camera(shot: Pick<Shot, "frames" | "across" | "down"> & { drift: Drift }, n: number, fps: number, photo: boolean): { zoom: number; across: number; down: number } {
-  const land = 0.05 * (1 - soft(n / (0.3 * fps))), t = shot.frames > 1 ? n / (shot.frames - 1) : 0;
-  if (!photo) return { zoom: 1 + land, across: shot.across, down: shot.down };
+export function camera(shot: Pick<Shot, "frames" | "across" | "down" | "zoom"> & { drift: Drift }, n: number, fps: number, photo: boolean, closer = 0.05): { zoom: number; across: number; down: number } {
+  const more = shot.zoom ?? 1, land = closer * (1 - soft(n / (0.3 * fps))), t = shot.frames > 1 ? n / (shot.frames - 1) : 0;
+  if (!photo) return { zoom: more * (1 + land), across: shot.across, down: shot.down };
   const side = shot.drift === "left" ? -1 : shot.drift === "right" ? 1 : 0;
   const zoom = side ? 1.12 : shot.drift === "in" ? 1.02 + 0.1 * t : 1.12 - 0.1 * t;
-  return { zoom: zoom + land, across: shot.across + side * 0.07 * (t - 0.5) * 2, down: shot.down };
+  return { zoom: more * (zoom + land), across: shot.across + side * 0.07 * (t - 0.5) * 2, down: shot.down };
 }
 
 // The words at the start: lines that fit the width. split: a word wider than the room (an address, or a language

@@ -15,3 +15,6 @@ dist
 *.keystore
 credentials.json
 .build
+
+# The small AI (npm run models): 64 MB, fetched once
+public/models

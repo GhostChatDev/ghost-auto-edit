@@ -1,4 +1,4 @@
-type Scale = "minor" | "major" | "dorian" | "phrygian" | "harmonic";
+export type Scale = "minor" | "major" | "dorian" | "phrygian" | "harmonic";
 export const ROWS: Record<"drive" | "hope" | "sad" | "march" | "calm" | "float", number[]>;
 export const note: (name: string) => number;
 export const step: (root: number, scale: Scale, n: number) => number;

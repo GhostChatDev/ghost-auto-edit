@@ -1,6 +1,6 @@
 // What a small picture tells us, in numbers: is it sharp, is there light, where in it are the details, how much moved.
 // Plain sums on a picture of about 96 dots across; no AI. Tests: tests/edit-measure.test.ts
-export type Look = { at: number; sharp: number; light: number; move: number; across: number; down: number };
+export type Look = { at: number; sharp: number; light: number; move: number; across: number; down: number; face?: boolean };
 
 // Brightness, 0 to 255, of each dot of a canvas's picture (RGBA).
 export function grey(rgba: ArrayLike<number>): Uint8Array {
@@ -30,7 +30,7 @@ export function look(g: Uint8Array, w: number, h: number, at = 0, before?: Uint8
 export function score(l: Look): number {
   const light = clamp(1 - Math.max(0, Math.abs(l.light - 0.48) - 0.18) * 3.2);
   const move = l.move < 0.35 ? l.move / 0.35 : clamp(1 - (l.move - 0.35) * 1.6);
-  return clamp((0.5 * Math.sqrt(l.sharp) + 0.2 * move + 0.3) * (0.15 + 0.85 * light));
+  return clamp((l.face ? 0.12 : 0) + (0.5 * Math.sqrt(l.sharp) + 0.2 * move + 0.3) * (0.15 + 0.85 * light));
 }
 
 // A short name for how a picture looks: 64 yes or no answers, "is this spot brighter than the one to its right". Two

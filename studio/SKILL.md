@@ -1,0 +1,56 @@
+---
+name: ghost-auto-edit
+description: Edits photos and videos into a finished film on this computer, from one sentence or from an exact list of shots: cuts on the beat, crops, titles, captions, colours, music, effects and a voice made by math. Also writes a film as a HyperFrames project. Use when someone has clips or photos and wants a video, reel, short, promo or trailer, or wants a film made here changed. Not for making pictures or footage that do not exist.
+---
+
+# Ghost Auto Edit
+
+It edits what is there: photos and videos in, one MP4 out. Nothing is uploaded. It needs Node 22, a Chrome or Chromium, and ffmpeg.
+
+```bash
+node studio.mjs                       # the tools
+node studio.mjs help make_film        # the keys of one
+node studio.mjs make_film '{"files":["a.mp4","b.jpg"],"out":"film.mp4","prompt":"Promo for Reels, 15 seconds. Title \"New bags\"."}'
+```
+
+As an MCP server: `node mcp.mjs` (`AUTO_EDIT_FOLDER` is where films go).
+
+## The way to a good film
+
+1. `look_at_clips` with every file. **Look at its picture.** Know what each clip shows before you plan.
+2. Decide in one line: who is it for, what is the one thing they should remember, where is it shown.
+   Reels, Shorts, TikTok: `tall`. YouTube, a page: `wide`. A feed: `square`.
+3. `make_film` with a prompt in plain words. The studio finds the cuts. For your own cut, give `shots`:
+   `[{"clip":2,"from":1.3,"seconds":1.5},{"clip":1,"seconds":1,"zoom":1.4}]`.
+4. **Look at the picture of its shots.** Ask: does the first shot stop a thumb? Is every shot about the one thing?
+   Is anything cut off, dark, shown twice, or hidden by words?
+5. `change_film` for the weakest thing, one or two changes at a time. Look again. Two or three rounds are usual.
+6. `check_film` before you hand it over, and say what you looked at and what you could not hear.
+
+## Planning like an editor
+
+- **First shot:** the strongest picture or the result, not the beginning. Words on it within a second.
+- **One idea a shot.** Short shots for energy (0.7 to 1.5 s), long ones for feeling (2 to 4 s). Change the length on purpose.
+- **Never the same clip twice in a row.** Go from wide to close and back.
+- **Cut on movement and on the beat.** The studio puts cuts on the beat; your own `shots` are kept as you wrote them.
+- **Words:** at most six at once. Title at the start, one thing to do at the end.
+- **Sound:** people who speak come first; the music steps back by itself. Turn clip sound off when it is only wind.
+- **Length:** 10 to 20 s for an advert, up to 60 s for a story. Shorter is nearly always better.
+
+## Words the prompt understands
+
+`prompts` lists ready ones; `understand` says what a sentence would do without making anything. Exact changes name the shot and the time:
+`Use clip 3 from 0:05 in shot 2.` `Shot 4 lasts 2 seconds.` `Take out shot 5.` `Shot 1 closer.` `Swap shots 2 and 3.` `Black and white.`
+What it did not understand is said in the answer: put it in other words, or use `wants` and `shots`.
+
+## HyperFrames
+
+`to_hyperframes` writes a made film as a HyperFrames project, one HTML page with every shot as its own clip and the words as text.
+Use it when the person wants to go on with motion, overlays or a layout this studio does not have. Then `npx hyperframes lint` and
+`npx hyperframes render`. The styles' colours and melts are not carried over; cut, crops, words and sound are.
+
+## Rules
+
+- Only the person's own photos and videos. Never change or delete them: a film is always a new file.
+- The voice is made by math and sounds like a machine. Say so, and never offer it as a person's voice.
+- Checks measure length, black pictures and sound. They do not tell whether it is a good film: looking does.

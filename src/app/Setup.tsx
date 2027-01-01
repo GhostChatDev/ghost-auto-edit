@@ -1,0 +1,44 @@
+import { Choice, Field, Switch } from "#src/components/parts.tsx";
+import { LENGTHS, STYLE_IDS, STYLES } from "#src/edit/styles.ts";
+import type { Speaker, Wants } from "#src/edit/wants.ts";
+
+// Everything a film can be told by hand. The prompt box sets the same things, so what it did can be seen here.
+const SHAPES = [["upright", "Upright"], ["square", "Square"], ["wide", "Wide"]] as const;
+const SOUNDS = [["music", "Music"], ["both", "Music and clips"], ["clips", "Only clips"]] as const;
+const WHO = [["her", "Woman"], ["him", "Man"], ["robot", "Robot"]] as const;
+type Num = "pace" | "light" | "warm" | "colour";
+const LOOKS: { key: Num; label: string; options: [number, string][] }[] = [
+  { key: "pace", label: "Cuts", options: [[-1, "Slower"], [0, "As the style"], [1, "Faster"]] },
+  { key: "light", label: "Light", options: [[-0.6, "Darker"], [0, "As it is"], [0.6, "Brighter"]] },
+  { key: "warm", label: "Warmth", options: [[-0.7, "Cooler"], [0, "As it is"], [0.7, "Warmer"]] },
+  { key: "colour", label: "Colour", options: [[-1, "Black and white"], [-0.45, "Less"], [0, "As it is"], [0.7, "More"]] },
+];
+
+export function Setup({ wants, set, hears }: { wants: Wants; set: (w: Partial<Wants>) => void; hears: boolean }) {
+  const talk = wants.style === "talk";
+  return (
+    <div className="ae-setup">
+      <div className="ae-styles" role="group" aria-label="Style">
+        {STYLE_IDS.map((id) => <button key={id} type="button" aria-pressed={wants.style === id} onClick={() => set({ style: id })}><strong style={{ fontFamily: STYLES[id].words.font, fontWeight: STYLES[id].words.weight }}>{STYLES[id].name}</strong><small>{STYLES[id].says}</small></button>)}
+      </div>
+      <Part label="Shape"><Choice label="Shape" options={SHAPES} value={wants.shape} onChange={(shape) => set({ shape })} /></Part>
+      <Part label="Longest"><Choice label="Longest" options={LENGTHS.map((l) => [String(l), `${l} s`] as const)} value={String(wants.seconds)} onChange={(l) => set({ seconds: Number(l) })} /></Part>
+      <Field label="Words at the start" maxLength={60} placeholder="A day by the sea" value={wants.words} onChange={(e) => set({ words: e.target.value })} />
+      <Field label="Words at the end" maxLength={60} placeholder="Order now" value={wants.end} onChange={(e) => set({ end: e.target.value })} />
+      <details className="ae-more">
+        <summary>Voice, sound and colours</summary>
+        <div className="ae-setup">
+          <Field as="textarea" rows={2} label="Voice-over" hint="Type it and the app says it. The voice is made by math, so it sounds a little like a computer." maxLength={400} placeholder="Look what just came in." value={wants.say} onChange={(e) => set({ say: e.target.value })} />
+          {wants.say.trim() ? <Part label="Who speaks"><Choice<Speaker> label="Who speaks" options={WHO} value={wants.speaker} onChange={(speaker) => set({ speaker })} /></Part> : null}
+          <Part label="Sound"><Choice<Wants["sound"]> label="Sound" options={talk ? SOUNDS.slice(1) : SOUNDS} value={talk && wants.sound === "music" ? "both" : wants.sound} onChange={(sound) => set({ sound })} /></Part>
+          <Switch label="Sound effects on the cuts" on={wants.effects} onChange={(effects) => set({ effects })} />
+          <Switch label="Captions" on={wants.captions} onChange={(captions) => set({ captions })} />
+          {wants.captions && !hears ? <p className="muted">Here captions show the words of your voice-over. Words spoken in the clips can't be read on this device yet.</p> : null}
+          <Switch label="Keep my order" on={wants.inTurn} onChange={(inTurn) => set({ inTurn })} />
+          {LOOKS.map((l) => <Part key={l.key} label={l.label}><Choice label={l.label} options={l.options.map(([v, t]) => [String(v), t] as const)} value={String(wants[l.key])} onChange={(v) => set({ [l.key]: Number(v) })} /></Part>)}
+        </div>
+      </details>
+    </div>
+  );
+}
+const Part = ({ label, children }: { label: string; children: React.ReactNode }) => <div className="ae-part"><span aria-hidden="true">{label}</span>{children}</div>;

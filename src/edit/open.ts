@@ -1,6 +1,7 @@
 // Opens the person's own files, on their device. Reading only: a file is never written, and never sent anywhere.
-import { ALL_FORMATS, BlobSource, Input, VideoSampleSink, type InputVideoTrack, type VideoSample } from "mediabunny";
+import { ALL_FORMATS, AudioBufferSink, BlobSource, Input, VideoSampleSink, type InputAudioTrack, type InputVideoTrack, type VideoSample } from "mediabunny";
 import { crop } from "./frame.ts";
+import { loudness, speech } from "./hear.ts";
 import { grey, look, mark, score, times, tiny } from "./measure.ts";
 import type { Item } from "./plan.ts";
 
@@ -8,7 +9,7 @@ export type Pen = CanvasRenderingContext2D;
 export type Clip = {
   id: number; name: string; kind: "photo" | "video"; width: number; height: number; seconds: number;
   about: string; // for the result: what kind of file it is
-  thumb: string; track?: InputVideoTrack;
+  thumb: string; track?: InputVideoTrack; heard?: InputAudioTrack; // heard: its sound, when it has one that can be played here
   load?: (w: number, h: number, across: number, down: number) => Promise<Photo>; // a photo for a film of this size; the caller closes it
   item?: Item; // what measuring found
   close: () => void;
@@ -64,8 +65,9 @@ async function openVideo(f: File, id: number): Promise<Clip | Bad> {
     if (!track) return bad("There is no picture in this file.");
     if (!(await track.canDecode())) return bad("This phone or browser can't open this kind of video.");
     const [width, height, end, first, codec, hdr] = await Promise.all([track.getDisplayWidth(), track.getDisplayHeight(), track.computeDuration(), track.getFirstTimestamp(), track.getCodecParameterString(), track.hasHighDynamicRange()]);
+    const own = await input.getPrimaryAudioTrack(), heard = own && (await own.canDecode()) ? own : undefined;
     if (end - Math.max(0, first) < SHORTEST) return bad("This clip is shorter than one second, too short to use.");
-    const clip: Clip = { id, name: f.name, kind: "video", width, height, seconds: end - Math.max(0, first), about: `${codec ?? "video"} ${width}x${height} ${end.toFixed(1)}s${hdr ? " HDR" : ""}`, thumb: "", track, close: () => input.dispose() };
+    const clip: Clip = { id, name: f.name, kind: "video", width, height, seconds: end - Math.max(0, first), about: `${codec ?? "video"} ${width}x${height} ${end.toFixed(1)}s${hdr ? " HDR" : ""}`, thumb: "", track, heard, close: () => input.dispose() };
     // The little picture: the best of three, so a clip that starts in the dark doesn't show as a black square.
     let best = -1;
     for await (const p of pictures(clip, [0.1, 0.4, 0.7].map((x) => x * clip.seconds))) if (p) {
@@ -87,6 +89,20 @@ export async function open(f: File, id: number): Promise<Clip | Bad> {
 export async function* pictures(c: Clip, at: Iterable<number>): AsyncGenerator<VideoSample | null> {
   const first = Math.max(0, await c.track!.getFirstTimestamp());
   yield* new VideoSampleSink(c.track!).samplesAtTimestamps([...at].map((t) => t + first));
+}
+
+// A piece of the clip's own sound, as the decoder gives it. Times count from the clip's first picture, like the pictures.
+export async function* sounds(c: Clip, from: number, to: number): AsyncGenerator<{ buffer: AudioBuffer; at: number }> {
+  if (!c.heard) return;
+  const first = Math.max(0, await c.track!.getFirstTimestamp());
+  for await (const b of new AudioBufferSink(c.heard).buffers(from + first, to + first)) yield { buffer: b.buffer, at: b.timestamp - first };
+}
+const LISTEN = 600; // seconds of a clip that are searched for speech
+export async function listen(c: Clip, stop: () => boolean): Promise<void> {
+  if (!c.heard || !c.item || c.item.speech) return;
+  const levels: number[] = [];
+  for await (const b of sounds(c, 0, Math.min(LISTEN, c.seconds))) { if (stop()) return; loudness(b.buffer.getChannelData(0), b.buffer.sampleRate, Math.max(0, b.at), levels); }
+  c.item.speech = speech(Array.from(levels, (v) => v ?? 0)).map(([a, b]) => [a, Math.min(b, c.seconds)]);
 }
 
 // A canvas of about 96 dots to measure on.
@@ -119,4 +135,10 @@ export async function measure(c: Clip, stop: () => boolean): Promise<Item> {
     c.item = item;
   });
   return item;
+}
+
+// One small picture of one moment, for the list of shots.
+export async function still(c: Clip, at: number, side = 160): Promise<string> {
+  const s = side / Math.max(c.width, c.height), canvas = Object.assign(document.createElement("canvas"), { width: Math.max(1, Math.round(c.width * s)), height: Math.max(1, Math.round(c.height * s)) });
+  try { for await (const p of pictures(c, [at])) if (p) { try { p.draw(canvas.getContext("2d")!, 0, 0, canvas.width, canvas.height); } finally { p.close(); } return canvas.toDataURL("image/jpeg", 0.7); } return ""; } finally { canvas.width = canvas.height = 0; }
 }

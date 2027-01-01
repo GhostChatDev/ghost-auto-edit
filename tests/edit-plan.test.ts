@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { times, type Look } from "../src/edit/measure.ts";
 import { makePlan, withoutTwins, type Item, type Plan } from "../src/edit/plan.ts";
 import { camera, crop, even, lines, SIZES } from "../src/edit/frame.ts";
-import { BPM, RATE, secondsOf, song } from "../src/edit/song.ts";
+import { RATE, secondsOf, song } from "../src/edit/song.ts";
 
 const at = (t: number, sharp = 0.5): Look => ({ at: t, sharp, light: 0.5, move: 0.2, across: 0.5, down: 0.5 });
 const video = (id: number, seconds: number, sharp: (t: number) => number = () => 0.5): Item => ({ id, kind: "video", seconds, looks: times(seconds).map((t) => at(t, sharp(t))) });
 const photo = (id: number, sharp = 0.5, mark?: string): Item => ({ id, kind: "photo", seconds: 0, looks: [at(0, sharp)], mark });
-const plan = (items: Item[], seed = 1) => makePlan(items, { bpm: BPM, seed });
+const plan = (items: Item[], seed = 1) => makePlan(items, { style: "promo", seed });
 
 // What must hold for every film, whatever goes in.
 function sound(p: Plan, items: Item[]) {
@@ -97,4 +97,11 @@ test("the music is as long as the film, not silent, never too loud, and starts a
     assert.ok(peak(s.L.slice(0, RATE / 10)) > 0.1);
     assert.ok(Math.abs(s.L[s.L.length - 1]) < 0.01);
   }
+});
+
+test("few clips: a short lively film instead of a long one that drags, unless a slow one is asked for or a voice needs the time", () => {
+  const few = [video(1, 4), video(2, 6), photo(3)], of = (o: object) => makePlan(few, { style: "promo", ...o })!, pace = (p: Plan) => p.seconds / p.shots.length;
+  assert.ok(of({}).seconds >= 7.4 && pace(of({})) <= 2.6, `${of({}).seconds} s, ${pace(of({}))} s a shot`);
+  assert.ok(pace(of({ pace: -1 })) > pace(of({})));
+  for (const c of [few, [video(1, 3)], [photo(3)]]) assert.ok(makePlan(c, { style: "promo", least: 9 })!.seconds >= 9, "the voice is not cut off");
 });

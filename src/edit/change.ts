@@ -1,0 +1,83 @@
+// Exact changes to a film that is there already, shot by shot. Shots and clips are counted from 1, as people do. Every
+// change gives a new cut list, or says in plain words why it can't be. Sums only. Tests: tests/edit-change.test.ts
+import { bestMoment, type Item, type Plan, type Shot, type Span } from "./plan.ts";
+
+export type Change =
+  | { do: "out"; shot: number } | { do: "swap"; shot: number; with: number } | { do: "move"; shot: number; to: number }
+  | { do: "length"; shot: number; seconds?: number; by?: number } // seconds: as long as this; by: this much longer, or shorter
+  | { do: "moment"; shot: number } | { do: "from"; shot: number; from: number }
+  | { do: "clip"; shot: number; clip: number; from?: number } | { do: "zoom"; shot: number; zoom: number }
+  | { do: "open"; clip: number } | { do: "close"; clip: number };
+
+const SHORTEST = 0.35;
+// Puts the shots one after the other again. On the beat where the film was on it: each keeps its number of beats.
+function laid(p: Plan, shots: (Omit<Shot, "start" | "frames"> & { long: number })[], beats: boolean): Plan {
+  const beat = 60 / p.bpm;
+  let at = 0;
+  const out = shots.map(({ long, ...s }): Shot => { const a = at; at += beats ? Math.max(1, Math.round(long / beat)) * beat : Math.max(SHORTEST, long); const start = Math.round(a * p.fps); return { ...s, start, frames: Math.round(at * p.fps) - start }; });
+  const frames = Math.round(at * p.fps);
+  return { ...p, shots: out, frames, seconds: frames / p.fps };
+}
+const onBeat = (p: Plan) => { const beat = (60 / p.bpm) * p.fps; return p.shots.every((s) => Math.abs(s.start / beat - Math.round(s.start / beat)) * beat <= 0.6); };
+const place = (i: Item, t: number) => i.looks.length ? i.looks.reduce((a, b) => (Math.abs(b.at - t) < Math.abs(a.at - t) ? b : a)) : { across: 0.5, down: 0.5 };
+export const clock = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
+
+// clips: the items in the order they were picked; clip 1 is the first.
+export function change(p: Plan, clips: Item[], c: Change, seed = 1): Plan | string {
+  const list = p.shots.map((s) => ({ ...s, long: s.frames / p.fps })), beats = onBeat(p), done = () => laid(p, list, beats);
+  const item = (id: number) => clips.find((i) => i.id === id)!, noShot = (n: number) => `There is no shot ${n}; the film has ${list.length}.`, noClip = (n: number) => `There is no clip ${n}; you picked ${clips.length}.`;
+  const taken = (id: number, but: number): Span[] => list.flatMap((s, n) => (s.item === id && n !== but ? [[s.from, s.from + s.long] as Span] : []));
+  // This clip into that shot: from a given second, or its best moment that isn't in the film yet.
+  const put = (n: number, i: Item, from?: number): string | null => {
+    const s = list[n];
+    if (i.kind === "video" && i.seconds < s.long) return `Clip ${clips.indexOf(i) + 1} is only ${clock(i.seconds)} long, too short for shot ${n + 1}.`;
+    const m = from === undefined ? bestMoment(i, s.long, taken(i.id, n), seed) ?? bestMoment(i, s.long, [], seed) : null, at = i.kind === "photo" ? 0 : Math.min(i.seconds - s.long, Math.max(0, from ?? m?.from ?? 0)), look = m ?? place(i, at + s.long / 2);
+    list[n] = { ...s, item: i.id, from: at, across: look.across, down: look.down, drift: i.kind === "photo" ? (["in", "left", "out", "right"] as const)[(n + seed) % 4] : "in" };
+    if (!s.voice) delete list[n].voice;
+    return null;
+  };
+  if (c.do === "open" || c.do === "close") {
+    const i = clips[c.clip - 1], n = c.do === "open" ? 0 : list.length - 1;
+    if (!i) return noClip(c.clip);
+    const there = list.findIndex((s) => s.item === i.id);
+    if (list[n].item === i.id) return p;
+    if (there >= 0) { const [s] = list.splice(there, 1); list.splice(c.do === "open" ? 0 : list.length, 0, s); return done(); }
+    return put(n, i) ?? done();
+  }
+  const n = c.shot - 1, s = list[n];
+  if (!s) return noShot(c.shot);
+  if (c.do === "out") { if (list.length < 2) return "This is the only shot; a film needs one."; list.splice(n, 1); return done(); }
+  if (c.do === "swap") { const m = c.with - 1; if (!list[m]) return noShot(c.with); [list[n], list[m]] = [list[m], list[n]]; return done(); }
+  if (c.do === "move") { const to = Math.min(list.length, Math.max(1, c.to)) - 1; list.splice(n, 1); list.splice(to, 0, s); return done(); }
+  if (c.do === "zoom") { s.zoom = Math.min(3, Math.max(1, c.zoom)); return done(); }
+  const i = item(s.item);
+  if (c.do === "length") {
+    const beat = 60 / p.bpm, want = c.seconds ?? s.long + (c.by ?? 0), long = beats ? Math.max(1, Math.round(want / beat)) * beat : Math.max(SHORTEST, want);
+    if (i.kind === "video" && long > i.seconds) return `Shot ${c.shot} can't be that long: its clip has only ${clock(i.seconds)}.`;
+    s.long = long;
+    if (i.kind === "video") s.from = Math.min(s.from, i.seconds - long);
+    return done();
+  }
+  if (c.do === "from") { if (i.kind === "photo") return `Shot ${c.shot} is a photo; it has no other moment.`; if (c.from >= i.seconds) return `The clip of shot ${c.shot} ends at ${clock(i.seconds)}.`; return put(n, i, c.from) ?? done(); }
+  if (c.do === "moment") { if (i.kind === "photo") return `Shot ${c.shot} is a photo; it has no other moment.`; const m = bestMoment(i, s.long, [...taken(i.id, n), [s.from, s.from + s.long]], seed); return m ? put(n, i, m.from) ?? done() : `The clip of shot ${c.shot} has no other free moment that long.`; }
+  const other = clips[c.clip - 1];
+  return other ? put(n, other, c.from) ?? done() : noClip(c.clip);
+}
+
+// A cut list written by hand, or by an AI through the studio: exactly these parts of these clips, one after the other.
+export type Exact = { clip: number; seconds: number; from?: number; zoom?: number; across?: number; down?: number };
+export function exact(list: Exact[], clips: Item[], o: { bpm: number; fps?: number; seed?: number }): Plan | string {
+  const fps = o.fps ?? 30, shots: Shot[] = [];
+  let at = 0;
+  for (const [n, e] of list.entries()) {
+    const i = clips[e.clip - 1];
+    if (!i) return `Shot ${n + 1}: there is no clip ${e.clip}; there are ${clips.length}.`;
+    if (!(e.seconds >= 0.2 && e.seconds <= 60)) return `Shot ${n + 1}: seconds must be 0.2 to 60.`;
+    if (i.kind === "video" && (e.from ?? 0) + e.seconds > i.seconds + 0.05) return `Shot ${n + 1}: clip ${e.clip} ends at ${clock(i.seconds)}, and this needs it until ${clock((e.from ?? 0) + e.seconds)}.`;
+    const look = place(i, (e.from ?? 0) + e.seconds / 2), a = Math.round(at * fps);
+    at += e.seconds;
+    shots.push({ item: i.id, from: i.kind === "photo" ? 0 : Math.max(0, e.from ?? 0), start: a, frames: Math.round(at * fps) - a, across: e.across ?? look.across, down: e.down ?? look.down, drift: i.kind === "photo" ? (["in", "left", "out", "right"] as const)[(n + (o.seed ?? 1)) % 4] : "in", ...(e.zoom && e.zoom > 1 ? { zoom: Math.min(3, e.zoom) } : {}) });
+  }
+  const frames = Math.round(at * fps);
+  return !shots.length || frames < fps ? "The film must be at least one second long." : at > 180 ? "180 seconds is the longest." : { fps, bpm: o.bpm, frames, seconds: frames / fps, shots };
+}

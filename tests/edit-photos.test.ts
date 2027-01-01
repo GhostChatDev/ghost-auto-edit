@@ -22,7 +22,7 @@ test("product photos", { timeout: 150_000 }, async (t) => {
       await p.getByRole("button", { name: "Square" }).click();
       await p.getByRole("button", { name: "Make my film" }).click();
       await p.getByRole("heading", { name: "Your film is ready" }).waitFor({ timeout: 100_000 });
-      assert.match(await p.locator(".ae-result dl").innerText(), /All passed/);
+      assert.match((await p.locator(".ae-result dl").textContent())!, /All passed/);
     };
     await t.test("a see-through picture leaves nothing of the one before", async () => {
       await p.locator("input[type=file]").setInputFiles([await product(p, "a.png", "#d01010", [300, 400], false, null), await product(p, "b.png", "#10a020", [600, 800], true, null), await product(p, "c.png", "#1030d0", [300, 800], false, null)]);
@@ -46,7 +46,7 @@ test("product photos", { timeout: 150_000 }, async (t) => {
       assert.equal(new Set(seen).size, 3, seen.join(", "));
     });
     await t.test("five things on the same white ground are all in the film", async () => {
-      await p.getByRole("button", { name: "Change clips" }).click();
+      await p.getByRole("button", { name: "Clips and style" }).click();
       while (await p.getByRole("button", { name: /^Take out/ }).count()) await p.getByRole("button", { name: /^Take out/ }).first().click();
       const many = [["#d01010", false], ["#d01010", true], ["#1030d0", true], ["#222222", false], ["#e0a000", true]] as const;
       await p.locator("input[type=file]").setInputFiles(await Promise.all(many.map(([c, r], i) => product(p, `${i}.png`, c, [450, 600], r, "#ffffff"))));
