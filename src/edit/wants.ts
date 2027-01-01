@@ -23,7 +23,7 @@ export type Wants = {
 };
 export const WANTS: Wants = { style: "promo", shape: "upright", seconds: 15, words: "", end: "", look: "style", join: "style", cards: [], confetti: false, say: "", speaker: "her", sound: "music", effects: true, captions: false, pace: 0, inTurn: false, light: 0, warm: 0, colour: 0, out: [], open: 0, close: 0, song: 0, seed: 1 };
 // What a sentence asked for, laid over what was wanted before. Cards are added to those that are there; the same kind in the same shot takes its place.
-export function mixed(was: Wants, a: { wants: Partial<Wants>; gone: CardKind[] }): Wants {
-  const { cards, ...rest } = a.wants, left = was.cards.filter((c) => !a.gone.includes(c.kind));
-  return { ...was, ...rest, cards: !cards ? (left.length === was.cards.length ? was.cards : left) : !cards.length ? [] : [...left.filter((c) => !cards.some((n) => n.kind === c.kind && (!n.shot || n.shot === c.shot))), ...cards] };
+export function mixed(was: Wants, a: { wants: Partial<Wants>; gone: CardKind[]; to?: { kind: CardKind; shot: number }[] }): Wants {
+  const { cards, ...rest } = a.wants, to = a.to ?? [], left = was.cards.filter((c) => !a.gone.includes(c.kind)).map((c) => { const t = [...to].reverse().find((x) => x.kind === c.kind); return t ? { ...c, shot: t.shot } : c; });
+  return { ...was, ...rest, cards: !cards ? (left.length === was.cards.length && !to.length ? was.cards : left) : !cards.length ? [] : [...left.filter((c) => !cards.some((n) => n.kind === c.kind && (!n.shot || n.shot === c.shot))), ...cards] };
 }

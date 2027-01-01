@@ -69,5 +69,5 @@ test("cards, looks and transitions in plain sentences", () => {
 test("a sentence adds its cards to those that are there, and takes out only what it names", () => {
   const was = { ...WANTS, cards: [price(3), { kind: "name", shot: 1, text: "Ana" } as Card] }, by = (t: string) => mixed(was, ask(t)).cards.map((c) => `${c.kind}${c.shot}${c.text}`);
   assert.deepEqual(by('Quote "Good" in shot 2'), ["price3$12", "name1Ana", "quote2Good"]); assert.deepEqual(by('Price "$9" in shot 3'), ["name1Ana", "price3$9"]); assert.deepEqual(by("Remove the price card"), ["name1Ana"]);
-  assert.deepEqual(by("No cards"), []); assert.equal(mixed(was, ask("Brighter")).cards, was.cards);
+  assert.deepEqual(by("Put the price in shot 1"), ["price1$12", "name1Ana"]); assert.deepEqual(by("No cards"), []); assert.equal(mixed(was, ask("Brighter")).cards, was.cards);
 });

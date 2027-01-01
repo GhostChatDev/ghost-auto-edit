@@ -95,3 +95,14 @@ test("a length in ordinary words, and two complaints at once", () => {
   for (const t of ["Hold the title for 3 seconds", "Show the logo for 5 seconds", "Wait 2 seconds before the music"]) assert.equal(ask(t).wants.seconds, undefined, t);
   means("too bright and warm", { light: -0.6, warm: -0.7 }); means("It's too fast and bright", { pace: -1, light: -0.6 }); means("not too fast or too bright", { pace: -1, light: -0.6 });
 });
+test("words without quotes, when it is plain which are meant", () => {
+  const card = (t: string, c: object) => { const a = ask(t); assert.deepEqual(a.wants.cards, [c], t); assert.deepEqual(a.unsure, [], t); };
+  card("put the price 12 dollars on shot 2", { kind: "price", text: "$12", shot: 2 }); card("Price: €9.50", { kind: "price", text: "€9.50", shot: 0 }); card("name tag Ana Cruz in shot 1", { kind: "name", text: "Ana Cruz", shot: 1 });
+  card("Add 3 points: light, strong, cheap", { kind: "points", items: ["light", "strong", "cheap"], shot: 0 }); card("add text Sale on shot 3", { kind: "words", text: "Sale", shot: 3 }); card("Words: Made by hand on shot 2", { kind: "words", text: "Made by hand", shot: 2 });
+  card('Quote "So good" by Ben Cruz in shot 2', { kind: "quote", text: "So good", sub: "Ben Cruz", shot: 2 }); card('show a quote from a customer: "I love it"', { kind: "quote", text: "I love it", shot: 0 }); card("countdown 3 2 1 at the start", { kind: "count", from: 3, shot: 1 });
+  means("add my shop name Blue Cup at the start", { words: "Blue Cup" }); means("Title: New bags. End with Come by and add confetti", { words: "New bags", end: "Come by", confetti: true });
+  means("make it look like neon", { look: "neon" }); means("sports style with fast cuts", { look: "sports", pace: 1 }); means("use whip pan between shots", { join: "whip" }); means("I want confetti when it ends", { confetti: true });
+  for (const t of ["Start with clip 2. End with Shot 3", "Make the title Bigger", "Show the product name", "Text looks good"]) { const w = ask(t).wants; assert.ok(!w.words && !w.end && !w.cards, t); }
+  assert.deepEqual(ask('Title "Price 5 dollars"').wants, { words: "Price 5 dollars" });
+  assert.deepEqual(ask("Move the price to shot 4").to, [{ kind: "price", shot: 4 }]);
+});
