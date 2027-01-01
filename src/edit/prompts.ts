@@ -27,5 +27,6 @@ export const FIXES: { name: string; text: string }[] = [
   { name: "Words on a shot", text: 'Words "Made by hand" in shot 4' },
   { name: "Other look", text: "Neon look and whip transitions" },
   { name: "Other song", text: "Another song" },
+  { name: "Quieter music", text: "Quieter music" },
   { name: "Brighter", text: "Brighter and warmer" },
 ];

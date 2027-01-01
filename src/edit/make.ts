@@ -20,6 +20,7 @@ import { captionLines, follow, lineAt, moreToHear, onlyNew, type Word } from "./
 export type Step = "look" | "music" | "film" | "check";
 export type Wish = {
   clips: Clip[]; wants: Wants; canvas: HTMLCanvasElement; onStep: (s: Step, part: number) => void; signal: AbortSignal;
+  quick?: boolean; // 720p: made faster, a smaller file
   asked?: Change[]; changes?: Change[]; // exact changes, clips and shots counted from 1. asked: by the numbers of the film as it is seen; changes: one after the other
   shots?: Exact[]; // every shot said exactly
   plan?: Plan; said?: Word[]; // a cut list and captions that are there already: a changed film
@@ -36,10 +37,10 @@ const BITS = 10_000_000; // a second of a 1080p film
 const now = () => performance.now() / 1000;
 const pause = () => new Promise((r) => setTimeout(r, 0)); // lets the page paint and a tap on Stop through
 
-// 1080p where the phone can; otherwise two thirds of it.
-async function size(shape: Shape): Promise<[number, number]> {
+// 1080p where the phone can; otherwise, or when it should be quick, two thirds of it.
+async function size(shape: Shape, quick = false): Promise<[number, number]> {
   const [w, h] = SIZES[shape];
-  for (const s of [1, 2 / 3]) { const [a, b] = [Math.round((w * s) / 2) * 2, Math.round((h * s) / 2) * 2]; if (await canEncodeVideo("avc", { width: a, height: b, quality: new Quality({ bitrate: BITS * s * s }) })) return [a, b]; }
+  for (const s of quick ? [2 / 3] : [1, 2 / 3]) { const [a, b] = [Math.round((w * s) / 2) * 2, Math.round((h * s) / 2) * 2]; if (await canEncodeVideo("avc", { width: a, height: b, quality: new Quality({ bitrate: Math.round(BITS * s * s) }) })) return [a, b]; }
   throw new Trouble("This browser can't write a video. On an iPhone you need iOS 26 or newer; on Android or a computer, use Chrome.");
 }
 
@@ -95,7 +96,7 @@ export async function make(o: Wish): Promise<Film> {
   const { clips, canvas, signal, onStep } = o, took = { look: 0, music: 0, film: 0, check: 0 }, stop = () => signal.aborted;
   let wants = o.wants;
   const look = lookOf(wants.style, wants.look), timed = async <T>(s: Step, job: () => Promise<T>): Promise<T> => { onStep(s, 0); await pause(); signal.throwIfAborted(); const t = now(); try { return await job(); } finally { took[s] = now() - t; } };
-  const [w, h] = await size(wants.shape), voice = wants.say.trim() && o.speak ? await o.speak(wants.say, wants.speaker).then((v) => (v.wave.length ? v : undefined)) : undefined;
+  const [w, h] = await size(wants.shape, o.quick), voice = wants.say.trim() && o.speak ? await o.speak(wants.say, wants.speaker).then((v) => (v.wave.length ? v : undefined)) : undefined;
   // A voice-over longer than the film makes the film longer, up to the next length there is.
   const seconds = voice ? Math.max(wants.seconds, LENGTHS.find((l) => l >= voice.seconds + VOICE_AT + 0.5) ?? 60) : wants.seconds;
 

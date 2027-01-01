@@ -9,6 +9,7 @@ test("prompt, film, exact changes", { timeout: 240_000 }, async (t) => {
     await t.test("a ready prompt fills in the choices, and can be typed over", async () => {
       await p.locator("input[type=file]").setInputFiles(["sideways.mp4", "fast60.mov", "square.webm", "turned.jpg"].map(clip));
       await p.getByText("4 clips ready").waitFor();
+      await p.getByRole("button", { name: "Choose style" }).click();
       await p.getByRole("button", { name: "New product" }).click();
       assert.equal(await p.getByLabel("Words at the start").inputValue(), "New in the shop");
       assert.equal(await p.getByRole("button", { name: /^Product/ }).getAttribute("aria-pressed"), "true");
@@ -41,6 +42,7 @@ test("prompt, film, exact changes", { timeout: 240_000 }, async (t) => {
       assert.deepEqual(await shots(), was);
     });
     await t.test("tapping: move, take out, forget; then make the changes, and back to the one before", async () => {
+      await p.getByRole("group", { name: "Ways to change it" }).getByRole("button", { name: "Shots" }).click();
       await p.locator(".ae-shot").nth(0).click();
       await p.getByRole("button", { name: "Later" }).click();
       assert.deepEqual((await shots()).slice(0, 2).map((x) => x.replace(/^[\d.]+ s/, "")), [was[1], was[0]].map((x) => x.replace(/^[\d.]+ s/, "")));

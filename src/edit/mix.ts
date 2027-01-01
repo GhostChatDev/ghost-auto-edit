@@ -5,7 +5,8 @@ import type { Stage } from "./music/band.mjs";
 import { RATE } from "./song.ts";
 
 export type Two = { L: ArrayLike<number>; R: ArrayLike<number> };
-export type Parts = { seconds: number; music?: Two; effects?: Two; clips?: Two; voice?: { wave: ArrayLike<number>; at: number } };
+export type Parts = { seconds: number; music?: Two; loud?: number; effects?: Two; clips?: Two; voice?: { wave: ArrayLike<number>; at: number } };
+const LOUD = [0.5, 1, 1.5]; // the music quieter, as it is, louder
 const CEILING = 0.89; // about -1 dB, so nothing breaks when an app makes the file smaller
 
 // Brings speech to one loudness, wherever it was filmed: at most 8 times louder, so a silent clip stays silent.
@@ -21,7 +22,7 @@ export function mixDown(p: Parts): Stage {
   const some = heard.some((v) => v > 0.02), back = some ? duck(heard) : [], under = over.length ? duck(Array.from({ length: ticks }, (_, i) => over[i] ?? 0), 0.15) : [];
   const at = (list: number[], i: number) => { if (!list.length) return 1; const t = i / RATE / TICK, k = Math.floor(t); return (list[k] ?? 1) + ((list[k + 1] ?? list[k] ?? 1) - (list[k] ?? 1)) * (t - k); };
   const add = (x: Two | undefined, vol: number, list: number[] = []) => { if (x) for (let i = 0; i < n; i++) { const g = vol * (list.length ? at(list, i) : 1); L[i] += (x.L[i] ?? 0) * g; R[i] += (x.R[i] ?? 0) * g; } };
-  add(p.music, some ? 0.8 : 1, back); add(p.effects, 1, under); add(p.clips, gain, under);
+  add(p.music, (some ? 0.8 : 1) * LOUD[(p.loud ?? 0) + 1], back); add(p.effects, 1, under); add(p.clips, gain, under);
   if (p.voice) for (let i = 0, s = Math.round(p.voice.at * RATE); i < p.voice.wave.length && s + i < n; i++) { L[s + i] += p.voice.wave[i]; R[s + i] += p.voice.wave[i]; }
   return ceiling({ L, R });
 }

@@ -102,3 +102,36 @@
 .ae-cards .field { min-width: 0; }
 .ae-cards p { margin: 0; }
 @media (min-width: 820px) { .ae-looks { flex-wrap: wrap; margin: 0; padding-inline: 2px; } }
+/* Three steps: the bar on top with the way back and out, and the main button always in reach below. */
+.ae-top { gap: 4px; padding-inline: max(4px, calc((100% - 1080px) / 2)); }
+.ae-top nav { min-width: 0; }
+.ae-top ol { list-style: none; margin: 0; padding: 0; display: flex; gap: 2px; }
+.ae-top ol button { display: flex; align-items: center; gap: 6px; min-height: var(--tap); padding: 0 8px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.ae-top ol button:disabled { cursor: default; opacity: 1; }
+.ae-top ol i { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--muted); font-style: normal; font-size: 12px; }
+.ae-top [aria-current] { color: var(--ink); }
+.ae-top [aria-current] i { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.ae-top .topbar-actions { gap: 0; }
+.ae-bar { position: sticky; bottom: 0; z-index: 15; display: grid; gap: 6px; padding: 10px max(var(--space-md), calc((100% - 1080px) / 2 + var(--space-md))) calc(10px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--border); }
+.ae-bar p { margin: 0; color: var(--muted); font-size: 14px; }
+.ae-bar > div { display: flex; gap: var(--space-sm); }
+.ae-bar .btn { flex: 1 1 0; min-width: 0; padding-inline: 10px; min-height: 48px; }
+.app:has(.ae-bar) .toast { bottom: calc(96px + env(safe-area-inset-bottom)); }
+.ae-pick.ae-add { display: grid; place-items: center; align-content: center; gap: 4px; width: 100%; height: 100%; border: var(--border-w) dashed var(--muted); border-radius: var(--radius-sm); color: var(--ink); font-size: 14px; font-weight: 600; }
+.ae-or { font-size: 18px; margin: 0; padding-top: var(--space-md); border-top: 1px solid var(--border); }
+.ae-groups { border-top: 1px solid var(--border); }
+.ae-group { border-bottom: 1px solid var(--border); }
+.ae-group > summary { min-height: 52px; gap: var(--space-sm); }
+.ae-group > summary span { flex: 1; }
+.ae-group > summary b { color: var(--muted); font-weight: 400; font-size: 14px; }
+.ae-group > summary::before { order: 3; width: 1em; text-align: center; }
+.ae-group > .ae-setup { padding-bottom: var(--space-md); }
+.ae-cut [hidden] { display: none; }
+.ae-cut .choice { width: 100%; }
+.ae-cut .choice button { flex: 1 0 auto; padding-inline: 10px; font-size: 14px; }
+.ae-how { margin: 0; padding-left: 1.3em; display: grid; gap: var(--space-sm); }
+.sheet .muted { margin: 4px 0 0; font-size: 14px; }
+@media (max-width: 819px) { .at-style .ae-stage { display: none; } }
+@media (min-width: 820px) { .ae-bar > div { justify-content: flex-end; } .ae-bar .btn { flex: 0 0 auto; padding-inline: 20px; } }
+@media (max-width: 359px) { .ae-bar .btn { font-size: 14px; padding-inline: 6px; } }
+@media (max-width: 399px) { .ae-top ol i { display: none; } .ae-top ol button { padding: 0 9px; } .ae-top [aria-current] { background: var(--primary); color: var(--on-primary); } }

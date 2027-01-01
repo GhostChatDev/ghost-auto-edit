@@ -139,6 +139,8 @@ export function ask(sentence: string): Asked {
       else if (/warm|yellow|orange/.test(w)) want({ warm: -0.7 }, "Cooler colours"); else if (/cold|cool|blue/.test(w)) want({ warm: 0.7 }, "Warmer colours"); else want({ colour: -0.45 }, "Less colour");
     }
   });
+  const MUSIC = "(?:the )?(?:background )?music", MUCH = "(?: (?:should be|is))?(?: (?:much|a (?:bit|little|lot)(?: bit)?))?";
+  on(`(?:(?:make|turn|with|play|have) )?(?:the )?(quieter|softer|louder) (?:background )?music|(?:(?:make|turn) )?${MUSIC}${MUCH} (quieter|softer|louder|lower|down|up)(?! to\\b)|(?:turn (?:down|up)|lower|raise) ${MUSIC}|${MUSIC} is (?:much |a (?:bit|little) )?too (?:loud|quiet|soft)`, (m) => { const up = /louder|\bup\b|raise|too (?:quiet|soft)/.test(m[0]); want({ loud: up ? 1 : -1 }, up ? "Louder music" : "Quieter music"); });
   on(`(?:no|without|turn off|remove|take out|mute)(?: the)?(?: any)? (?:background )?music|only (?:the )?(?:clips'?|original|own|real) (?:sound|audio)`, () => want({ sound: "clips" }, "No music, only the clips' own sound"));
   on(`(?:keep|with|use|leave|hear|turn on)(?: (?:the|my|our|their|original|own|clips?'?s?|real|video|what|people))* (?:sounds?|audio|voices?|say)|both sounds`, () => want({ sound: "both" }, "The clips' own sound stays, over the music"));
   on(`without(?: the)?(?: clips?'?s?| original| own)? sound of (?:the|my) clips|without (?:the )?(?:clips?'?s?|original) sound|mute(?: the| my| all)?(?: clips?| videos?| sound| original sound)?|only (?:the )?music|no (?:clip|original|video) (?:sound|audio)`, () => want({ sound: "music" }, "Only music"));
