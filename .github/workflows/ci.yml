@@ -14,6 +14,8 @@ jobs:
       - run: npm ci
       - run: npm run models
       - run: npx playwright install --with-deps chromium
+      # The studio opens Chrome with its own protection on; Ubuntu 24 and newer forbid that to a Chrome that wasn't installed by a package.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: npm run build
       - run: npm test
       - run: npm run check
