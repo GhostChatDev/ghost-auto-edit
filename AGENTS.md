@@ -1,5 +1,13 @@
 # Rules for anyone building this app (people and AI)
 
+**This app is Ghost Auto Edit** (README.md, PRODUCT.md), built on Ghost App Kit (KIT.md). The editor is in `src/edit/`:
+- `measure.ts`, `plan.ts`, `frame.ts`, `song.ts`, `result.ts` are sums without a browser. New rules for how to cut go there, with a test.
+- `open.ts`, `make.ts`, `save.ts` touch the phone. Close every picture (`close()`) as soon as it is drawn: a phone has little memory.
+- A film is drawn from its picture number alone: no clock, no chance. Same clips and seed, same film.
+- No request to any address, no account, no tracking. `tests/edit-browser.test.ts` fails if the page asks for anything.
+- `src/edit/music/` is a copy from GhostChatDev/ghost-coding-math-skills (`lib/`). Change it there first.
+- After a change, make a film and LOOK at it. A test can't see whether a film is good.
+
 Read PRODUCT.md and DESIGN.md first, every time. For movement, read MOTION.md too.
 
 **Where things go:** your project is `src/app/`. `src/templates/` holds the ready templates: copy from them (`npm run new`),

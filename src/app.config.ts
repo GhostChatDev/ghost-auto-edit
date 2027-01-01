@@ -7,6 +7,6 @@ export const APP: { name: string; idea: string; style: string; template: string;
   idea: "focus",
   style: "neon",
   template: "focus",
-  showKit: true,
-  ownerLink: true,
+  showKit: false,
+  ownerLink: false,
 };

@@ -1,5 +1,5 @@
 {
-  "name": "ghost-app-kit",
+  "name": "ghost-auto-edit",
   "private": true,
   "version": "1.0.0",
   "type": "module",
@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node --experimental-strip-types --no-warnings scripts/after-build.ts",
     "preview": "vite preview",
+    "page": "vite build -c page/vite.config.ts",
     "test": "node --experimental-strip-types --no-warnings --test tests/*.test.ts",
     "pick": "node --experimental-strip-types --no-warnings scripts/pick.ts",
     "ideas": "node --experimental-strip-types --no-warnings scripts/ideas.ts",
