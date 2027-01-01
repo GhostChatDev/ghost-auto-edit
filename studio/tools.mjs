@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { CARDS, CARD_KINDS, FIXES, JOIN_IDS, LENGTHS, LOOKS, LOOK_IDS, PROMPTS, STYLES, STYLE_IDS, WANTS, ask, mixed } from './engine/brain.mjs';
 import { openPage } from './chrome.mjs';
 import { hasFfmpeg, measure, playable, probe, readable, shrink, withAac } from './ffmpeg.mjs';
+import { FILM3D, film3d } from './film3d.mjs';
 import { handbook } from './handbook.mjs';
 import { project } from './hyperframes.mjs';
 
@@ -65,6 +66,7 @@ function memory(film) {
   const p = jsonOf(resolve(film));
   if (p === resolve(film) || !existsSync(p)) no(`${film}: no ${basename(p)} beside it. Only films made by this studio can be changed; make one with make_film.`);
   let m; try { m = JSON.parse(readFileSync(p, 'utf8')); } catch { no(`${p} can't be read.`); }
+  if (m.made === 'ghost-auto-edit' && m.scene) no(`${film} is a 3D film. Its plan stands in ${p} under "scene": change that and give it to make_3d_film with the same out.`);
   if (m.made !== 'ghost-auto-edit' || !m.plan?.shots || !Array.isArray(m.files)) no(`${p} is not a film of this studio.`);
   m.wants = { ...WANTS, ...m.wants };
   return m;
@@ -170,13 +172,16 @@ export const TOOLS = [
       const keep = !said?.length && now.captions && !now.say.trim() && !old.say.trim() && m.said?.length ? { words: m.said, plan: m.plan } : undefined;
       return film(list, free(outOf(out ?? f), [...list, ...heard(sound)]), { wants: now, asked: a.changes.filter(stay), changes: changes.filter(stay), otherPart: a.song, plan: anew ? undefined : m.plan, from: m.plan, fromCards: old.cards, said: said?.length ? said : undefined, keep }, ctx, { read: prompt ? a : null, mb, notes, moves: m.moves, sound });
     } },
+  { name: 'make_3d_film', long: true, says: 'Makes a film in 3D from people or heroes with moves (.glb, as Comet Kit makes them): they stand together in a low poly place with shadows, a moving camera and big words behind them. You plan every shot; HyperFrames draws it. First with "preview": true for only the picture of its shots, then whole. For 3D figures this looks much better than make_film.',
+    args: FILM3D(str, num, bool, { SOUNDS, MB }),
+    run: async (a, ctx) => { const people = filesOf(a.people), sound = soundsOf(a.music, a.sounds), to = free(outOf(a.out), [...people, ...heard(sound)]); return film3d(a, { people, sound, to, sheet: sheetOf(to), json: jsonOf(to), folder: a.folder && emptyOrNew(resolve(a.folder)), no, signed }, ctx); } },
   { name: 'check_film', long: true, says: 'Measures a finished film as an eye and an ear would: length, loudness, black or silent stretches, its shots. Needs ffmpeg.',
     args: { type: 'object', additionalProperties: false, required: ['film'], properties: { film: FILM } },
     run: async ({ film: f }, ctx) => {
       const p = resolve(f);
       if (!existsSync(p)) no(`${f} is not there.`);
       if (!hasFfmpeg()) no('This needs ffmpeg, which is not here. make_film has played the film back and checked it already.');
-      const i = await probe(p), q = await measure(p, ctx.signal), m = existsSync(jsonOf(p)) && jsonOf(p) !== p ? memory(f) : null, bad = [];
+      const i = await probe(p), q = await measure(p, ctx.signal), m = existsSync(jsonOf(p)) && jsonOf(p) !== p && !readFileSync(jsonOf(p), 'utf8').includes('"scene"') ? memory(f) : null, bad = [];
       if (!i?.video) no(`${f} is not a video.`);
       if (!i.audio) bad.push('no sound'); else { if (q.loudness === null || q.loudness < -30) bad.push(`very quiet (${q.loudness} LUFS)`); if (q.peak > 0) bad.push(`too loud at its loudest (${q.peak} dB)`); if (q.silent.length) bad.push(`silent at ${q.silent.join(', ')} s`); }
       if (q.black.length) bad.push(`black at ${q.black.map(([a, b]) => `${a}-${b}`).join(', ')} s`);

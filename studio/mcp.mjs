@@ -7,7 +7,7 @@ console.log = console.info = console.debug = console.error; // stdout belongs to
 if (process.env.AUTO_EDIT_FOLDER) { mkdirSync(process.env.AUTO_EDIT_FOLDER, { recursive: true }); process.chdir(process.env.AUTO_EDIT_FOLDER); }
 const VERSIONS = ['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25'], open = new Map();
 const send = (m) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...m })}\n`);
-const ABOUT = 'Edits photos and videos on this computer into a finished film; nothing is uploaded. Begin with look_at_clips and look at its picture, then make_film, look at the picture of its shots, and change_film until it is good. It only edits photos and videos.';
+const ABOUT = 'Edits photos and videos on this computer into a finished film; nothing is uploaded. Begin with look_at_clips and look at its picture, then make_film, look at the picture of its shots, and change_film until it is good. For people or heroes made with Comet Kit (.glb), and for stories told by a voice, use make_3d_film: plan every shot, look at its preview, then make it.';
 
 let last = Promise.resolve(); // one film at a time: each takes a whole Chrome
 const inTurn = (job) => { const now = last.then(job); last = now.catch(() => {}); return now; };

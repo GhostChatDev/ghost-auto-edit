@@ -1,5 +1,6 @@
 import { bySpelling } from "./letters.ts";
 import { ODD } from "./odd.ts";
+import { TALE } from "./tale.ts";
 
 // Plain words our spelling rules read right. They are here so that the word inside a longer word is found:
 // workshop = work + shop, hoped = hope + d.
@@ -9,7 +10,7 @@ let made: Map<string, string> | null = null;
 function make(): Map<string, string> {
   const l = new Map<string, string>();
   for (const w of PLAIN.split(" ")) l.set(w, bySpelling(w));
-  for (const pair of ODD.trim().split(/\s+/)) { const at = pair.indexOf("="); l.set(pair.slice(0, at), pair.slice(at + 1)); }
+  for (const pair of `${ODD.trim()}\n${TALE}`.split(/\s+/)) { const at = pair.indexOf("="); l.set(pair.slice(0, at), pair.slice(at + 1)); }
   return l;
 }
 export const list = (): Map<string, string> => (made ??= make());

@@ -1,0 +1,8 @@
+// Names and words of children's stories that the spelling rules read wrong, written by us: word=sounds (the signs are in letters.ts).
+export const TALE = `mia=m'i@ leo=l'io emma='Em@ noah=n'o@ liam=l'i@m sophia=sof'i@ lily=l'Ili oliver='AlIvR olivia=ol'Ivi@ ella='El@ zoe=z'oi maya=m'Y@ bella=b'El@ rosie=r'ozi theo=T'io
+ava='ev@ amelia=@m'ili@ isla='Yl@ chloe=kl'oi alice='alIs peter=p'itR lucas=l'uk@s jacob=J'ek@b ethan='iT@n milo=m'Ylo arlo='Arlo hugo=hj'ugo nora=n'cr@ clara=kl'er@ sara=s'er@ sarah=s'er@ daisy=d'ezi poppy=p'Api teddy=t'Edi
+laugh=l'af laughs=l'afs laughed=l'aft laughing=l'afIN laughter=l'aftR giggle=g'Ig@l giggled=g'Ig@ld giggles=g'Ig@lz giggling=g'Ig@lIN whisper=w'IspR whispered=w'IspRd cried=kr'Yd caught=k'ct
+forest=f'crIst turtle=t'Rt@l bunny=b'Vni bunnies=b'Vniz kitten=k'It@n tiger=t'YgR monkey=m'VNki elephant='El@f@nt wolf=w'Ulf bear=b'Er dinosaur=d'Yn@s,cr caterpillar=k'atRp,IlR hedgehog=h'EJh,Ag penguin=p'ENgwIn squirrel=skw'RL
+pirate=p'YrIt unicorn=j'un@k,crn treasure=tr'EZR adventure=@dv'EnCR island='Yl@nd sword=s'crd dragon=dr'ag@n castle=k'as@l giant=J'Y@nt wizard=w'IzRd prince=pr'Ins princess=pr'InsEs fairy=f'Eri fairies=f'Eriz magic=m'aJIk
+meadow=m'Edo rainbow=r'enb,o butterfly=b'VtRfl,Y butterflies=b'VtRfl,Yz climb=kl'Ym climbed=kl'Ymd climbing=kl'YmIN afraid=@fr'ed enough=In'Vf journey=J'Rni lonely=l'onli lullaby=l'Vl@b,Y cozy=k'ozi blanket=bl'ANk@t
+honey=h'Vni pudding=p'UdIN cookie=k'Uki cookies=k'Ukiz porridge=p'crIJ grandma=gr'anm,A grandpa=gr'anp,A mommy=m'Ami daddy=d'adi puddle=p'Vd@l bubble=b'Vb@l bubbles=b'Vb@lz puppy=p'Vpi tummy=t'Vmi sneeze=sn'iz sneezed=sn'izd`;

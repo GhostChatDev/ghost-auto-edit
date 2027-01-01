@@ -6,7 +6,7 @@
 - A film is drawn from its picture number alone: no clock, no chance. Same clips and seed, same film.
 - No request to any address, no account, no tracking. `tests/edit-browser.test.ts` fails if the page asks for anything.
 - `ask.ts` reads a sentence with fixed rules: what it doesn't know it gives back, it never guesses. A new ready prompt goes into `prompts.ts`; a test reads every one of them.
-- `src/voice/` the voice made of math, `src/ai/` the small models (`npm run models`), `studio/` the same editor for an AI (`npm run studio`); there `studio/page/figure.ts` turns a 3D figure with moves (GLB) into a clip, its sums are in `src/edit/moves.ts`. After a change in the editor the packed copy in ghost-chat is old: `scripts/pack-auto-edit.sh` there makes it anew.
+- `src/voice/` the voice made of math, `src/ai/` the small models (`npm run models`), `studio/` the same editor for an AI (`npm run studio`); there `studio/page/figure.ts` turns a 3D figure with moves (GLB) into a clip, its sums are in `src/edit/moves.ts`. `studio/film3d.mjs` (the plan, the page, HyperFrames) and `studio/page/scene3d.ts` (places, camera, people) make 3D films and stories; `src/voice/feel.ts` holds the feelings of the voice: without a feeling every voice must stay the very same wave. After a change in the editor the packed copy in ghost-chat is old: `scripts/pack-auto-edit.sh` there makes it anew.
 - `src/edit/music/` is a copy from GhostChatDev/ghost-coding-math-skills (`lib/`). Change it there first.
 - After a change, make a film and LOOK at it. A test can't see whether a film is good.
 
