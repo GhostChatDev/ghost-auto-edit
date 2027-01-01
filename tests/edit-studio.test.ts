@@ -23,6 +23,16 @@ test("the packed studio holds one folder, with whose work is in it", () => {
   assert.match(readFileSync(join(HOME, "NOTICE.md"), "utf8"), /Redistributions in binary form must reproduce/, "the word list's licence goes along");
 });
 
+test("when Chrome can't start, the reason is said and not the list of where it happened", async () => {
+  const { openPage } = await import(pathToFileURL(join(HOME, "chrome.mjs")).href), fake = join(dir, "chrome"), was = process.env.CHROME_PATH;
+  try {
+    for (const [line, say] of [["No usable sandbox! If you are running on Ubuntu", /its own protection/], ["Out of luck", /It said: Out of luck/]] as const) {
+      writeFileSync(fake, `#!/bin/sh\necho '[1:1:0101/1.1:FATAL:content/x.cc:145] ${line}' >&2\nfor i in 1 2 3; do echo '#0 0x55 trp: 00 [end of stack trace]' >&2; done\nexit 1\n`, { mode: 0o755 });
+      process.env.CHROME_PATH = fake; await assert.rejects(openPage("x.html"), say);
+    }
+  } finally { if (was === undefined) delete process.env.CHROME_PATH; else process.env.CHROME_PATH = was; }
+});
+
 test("what is wrong in the arguments is said in words, and nothing is made", async () => {
   const out = join(dir, "no.mp4");
   for (const [tool, args, say, code] of [
