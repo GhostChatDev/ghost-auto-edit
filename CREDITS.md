@@ -10,6 +10,7 @@ Where the pictures, sounds and fonts come from. Add a line for everything you ad
 | Fonts | [Fontsource](https://fontsource.org) packages | OFL-1.1 (each package has its own LICENSE file) |
 | Drawing 3D figures, only in the studio for an AI | [three.js](https://threejs.org) 0.188, unchanged, Copyright 2010-2026 three.js authors | MIT, its text is below |
 | Reading and writing video files | [Mediabunny](https://github.com/Vanilagy/mediabunny) 1.66.8, unchanged | MPL-2.0: free in any app; changes to Mediabunny itself must be published |
+| Drawing 3D films frame by frame, only in the studio for an AI; fetched from npm when it is first needed, not in the package | [HyperFrames](https://github.com/heygen-com/hyperframes) 0.10.86 by HeyGen, unchanged | Apache-2.0 |
 | Music | made by code in `src/edit/music/`, from our own ghost-coding-math-skills | MIT |
 | Example pictures in the app, test clips in `tests/clips` | made by code | same as this project |
 | Sounds of about 1,190 irregular words for the voice-over, `src/voice/odd.ts` (the voice itself is made by our own code) | [CMU Pronouncing Dictionary](http://www.speech.cs.cmu.edu/cgi-bin/cmudict), Copyright (C) 1993-2015 Carnegie Mellon University | BSD 2-clause: free in any app, this line and the notice in the file must stay |

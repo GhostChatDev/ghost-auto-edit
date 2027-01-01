@@ -1,5 +1,6 @@
 // The row of sounds becomes curves: where the formants are, how loud voice, breath and noise are, 400 times a second.
 // The mouth moves, it doesn't jump: every sound bends towards its neighbours (coarticulation).
+import type { Mood } from "./feel.ts";
 import { isVowel } from "./letters.ts";
 import { type Consonant, CONSONANT, type Three, VOWEL } from "./sounds.ts";
 import { melody, type Timed } from "./timing.ts";
@@ -48,7 +49,7 @@ function toward(p: string, c: Consonant, v: Three, k: number): number {
   return at + pull * (v[k] - at);
 }
 
-export function curves(row: Timed[], scale: Three): Curves {
+export function curves(row: Timed[], scale: Three, mood?: Mood): Curves {
   const { pieces, seconds } = laid(row), n = Math.ceil(seconds / STEP) + 1, arr = () => new Float64Array(n), N = pieces.length;
   const out: Curves = { n, f: [arr(), arr(), arr()], b: [arr(), arr(), arr()], high: arr(), voice: arr(), breath: arr(), hiss: arr(), nose: arr(), dull: arr(), kind: new Array<string>(n).fill(""), place: arr(), times: pieces.map((p) => [p.from, p.to]), words: [] };
   const linked = (i: number) => i >= 0 && i < N - 1 && row[i].rest <= 0; // does sound i run on into the next?
@@ -76,19 +77,19 @@ export function curves(row: Timed[], scale: Three): Curves {
         out.b[k][p] = (V?.b ?? c?.b ?? ([80, 110, 170] as Three))[k];
       }
     }
-    loud(out, pieces, i, left, right, breathe);
+    loud(out, pieces, i, left, right, breathe, mood);
   }
   ramps(out, pieces, linked);
   for (const { x, from, to } of pieces) { const w = out.words[out.words.length - 1]; if (w && w.word === x.word) w.to = to; else out.words.push({ at: from, to, word: x.word }); }
-  const starts = pieces.map((p) => p.from), ends = pieces.map((p) => p.to), points = N ? melody(row, starts, ends) : [[0, 0] as [number, number]];
+  const starts = pieces.map((p) => p.from), ends = pieces.map((p) => p.to), points = N ? melody(row, starts, ends, mood) : [[0, 0] as [number, number]];
   for (let p = 0, k = 0; p < n; p++) { const t = p * STEP; while (k < points.length - 2 && points[k + 1][0] < t) k++; const [t0, h0] = points[k], [t1, h1] = points[Math.min(k + 1, points.length - 1)], q = Math.min(1, Math.max(0, (t - t0) / Math.max(0.001, t1 - t0))); out.high[p] = mid(h0, h1, q * q * (3 - 2 * q)); }
   return out;
 }
 
 // How loud each part is during one sound (steps here, made soft by ramps()).
-function loud(out: Curves, pieces: Piece[], i: number, left: Piece | null, right: Piece | null, breathe: number) {
+function loud(out: Curves, pieces: Piece[], i: number, left: Piece | null, right: Piece | null, breathe: number, mood?: Mood) {
   const { x, from, to } = pieces[i], c = CONSONANT[x.p], V = VOWEL[x.p], a = Math.round(from / STEP), z = Math.min(out.n - 1, Math.round(to / STEP));
-  const weak = x.stress === 2 ? 0 : x.stress ? -1 : -2.5, final = !right && x.rest >= 0;
+  const weak = mood && x.stress === 2 ? (x.accent ? mood.strong * 0.5 : 0) + (x.heavy ? 2 : 0) : x.stress === 2 ? 0 : x.stress ? -1 : -2.5, final = !right && x.rest >= 0;
   for (let p = a; p < z; p++) {
     const t = p * STEP - from, left_ = to - p * STEP;
     if (V || c.kind === "glide" || c.kind === "nose") {
