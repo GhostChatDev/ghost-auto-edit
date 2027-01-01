@@ -17,5 +17,8 @@ jobs:
       # The studio opens Chrome with its own protection on; Ubuntu 24 and newer forbid that to a Chrome that wasn't installed by a package.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: npm run build
+      # The studio must work without ffmpeg too, so its films are made once before ffmpeg is there. 3D films need it.
+      - run: node --experimental-strip-types --no-warnings --test tests/edit-studio.test.ts
+      - run: sudo apt-get install -y --no-install-recommends ffmpeg
       - run: npm test
       - run: npm run check
