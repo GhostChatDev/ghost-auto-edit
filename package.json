@@ -44,13 +44,15 @@
     "mediabunny": "^1.66.8",
     "onnxruntime-web": "1.31.1",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",
     "@types/node": "^22.10.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "^4.3.4",
     "axe-core": "^4.14.1",
     "playwright": "^1.63.0",

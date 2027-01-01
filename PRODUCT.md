@@ -9,7 +9,7 @@
 ## Built
 - The auto editor: six styles, up to 60 seconds, the clips' own sound, even colour, exact changes by sentence or by tap, ready prompts.
 - Music, effects and voice-over made of math. Captions and faces by small models on the device.
-- The studio for an AI (command and MCP), and a film as a HyperFrames project.
+- The studio for an AI (command and MCP), and a film as a HyperFrames project. It also takes 3D figures with moves, as Comet Kit makes them; the app does not yet.
 
 ## Next, in this order
 1. Try it on real phones, an iPhone first: does it finish, how long does it take, how warm does the phone get.

@@ -39,7 +39,7 @@ npm run dev
 On a phone the page must come from an `https` address: phones allow video making only there.
 
 ## For an AI that works for you
-`studio/` is the same editor as a command and as an MCP server, for Ghost Code or any other AI that may use your computer. `npm run studio` builds it into `dist/studio`. How to use it: [studio/SKILL.md](studio/SKILL.md). It can also write a film as a HyperFrames project, to go on with it there. Its handbook holds 23 short guides on editing, motion and titles, and a list of 452 ready HyperFrames parts; what came from where: [CREDITS.md](CREDITS.md).
+`studio/` is the same editor as a command and as an MCP server, for Ghost Code or any other AI that may use your computer. `npm run studio` builds it into `dist/studio`. How to use it: [studio/SKILL.md](studio/SKILL.md). It can also write a film as a HyperFrames project, to go on with it there. 3D heroes of [Comet Kit](https://github.com/GhostChatDev/Comet-Kit) (`.glb` files with moves) can be given to it like any video. Its handbook holds 23 short guides on editing, motion and titles, and a list of 452 ready HyperFrames parts; what came from where: [CREDITS.md](CREDITS.md).
 
 ```json
 { "mcpServers": { "ghost-auto-edit": { "command": "node", "args": ["/path/to/dist/studio/mcp.mjs"], "env": { "AUTO_EDIT_FOLDER": "/path/where/films/go" } } } }

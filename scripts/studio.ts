@@ -1,14 +1,16 @@
 // Builds the studio for an AI: dist/studio (the command, the MCP server and the engine as one page) and its packed copy.
 //   npm run studio            builds it      npm run studio -- --pack    also writes dist/ghost-auto-edit.tgz and says its SHA-256
+//   npm run studio -- --to NEW_FOLDER    builds it there
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { build } from "vite";
 
-const root = join(import.meta.dirname, ".."), out = join(root, "dist/studio"), from = join(root, "studio");
+const root = join(import.meta.dirname, ".."), to = process.argv.indexOf("--to"), out = to > 0 ? process.argv[to + 1] : join(root, "dist/studio"), from = join(root, "studio");
+if (to > 0 && existsSync(out)) throw new Error(`${out} is there already. Give a new folder.`);
 rmSync(out, { recursive: true, force: true });
-await build({ configFile: join(from, "vite.config.ts"), logLevel: "error" });
+await build({ configFile: join(from, "vite.config.ts"), logLevel: "error", build: { outDir: join(out, "engine") } });
 await build({ configFile: false, root, logLevel: "error", publicDir: false, resolve: { alias: {} }, build: { ssr: join(from, "page/brain.ts"), outDir: join(out, "engine"), emptyOutDir: false, minify: false, rollupOptions: { output: { entryFileNames: "brain.mjs", inlineDynamicImports: true } } }, ssr: { noExternal: true } });
 await build({ configFile: false, root, logLevel: "error", publicDir: false, build: { lib: { entry: join(from, "page/cards.ts"), formats: ["iife"], name: "cards", fileName: () => "cards.js" }, outDir: join(out, "engine"), emptyOutDir: false } });
 mkdirSync(out, { recursive: true });

@@ -1,6 +1,6 @@
 ---
 name: ghost-auto-edit
-description: Edits photos and videos into a finished film on this computer, from one sentence or from an exact list of shots: cuts on the beat, crops, titles, moving cards (name, price, quote, points, countdown, chart), six looks, transitions, captions, colours, music, effects and a voice made by math. Has a handbook on editing, motion and titles. Also writes a film as a HyperFrames project. Use when someone has clips or photos and wants a video, reel, short, promo or trailer, or wants a film made here changed. Not for making pictures or footage that do not exist.
+description: Edits photos and videos into a finished film on this computer, from one sentence or from an exact list of shots: cuts on the beat, crops, titles, moving cards (name, price, quote, points, countdown, chart), six looks, transitions, captions, colours, music, effects and a voice made by math. Has a handbook on editing, motion and titles. Also writes a film as a HyperFrames project. Takes 3D heroes with moves (.glb, made with Comet Kit) like videos. Use when someone has clips, photos or such heroes and wants a video, reel, short, promo or trailer, or wants a film made here changed. Not for making pictures or footage that do not exist.
 ---
 
 # Ghost Auto Edit
@@ -28,6 +28,19 @@ As an MCP server: `node mcp.mjs` (`AUTO_EDIT_FOLDER` is where films go).
    Is anything cut off, dark, shown twice, or hidden by words?
 6. `change_film` for the weakest thing, one or two changes at a time. Look again. Two or three rounds are usual.
 7. `check_film` before you hand it over, and say what you looked at and what you could not hear.
+
+## 3D heroes (Comet Kit)
+
+Give the `.glb` of a hero or person with moves in `files`, like a video. It is drawn in the film's shape on a plain colour, move after move, without sound.
+
+1. `look_at_clips {"files":["ninja.glb"],"moves":["walk","strike","win"]}` says when each move is: `walk 0-2.4 s, strike 2.4-4.8 s`, and every move the hero has.
+   Without `moves` it shows up to five. At most 8; a name it doesn't have is said.
+2. Plan the shots by those times and give `make_film` the **same** `moves`:
+   `{"files":["ninja.glb"],"moves":["walk","strike","win"],"out":"film.mp4","shots":[{"clip":1,"from":0.2,"seconds":1.5},{"clip":1,"from":2.5,"seconds":1.5}]}`
+3. `moves` counts for all heroes in the film. `change_film` remembers them; for other moves make the film again.
+
+Each hero takes about 20 seconds to draw on a computer without a graphics card. A `.glb` without moves (a thing, a house), sprite sheets and songs of Comet Kit can't be used yet:
+for a thing give its preview picture as a photo.
 
 ## Planning like an editor
 

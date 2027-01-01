@@ -15,9 +15,10 @@ import type { Wants } from "#src/edit/wants.ts";
 import type { Word } from "#src/edit/words.ts";
 import { wav } from "#src/edit/music/sound.mjs";
 import { ALL_FORMATS, BlobSource, Input } from "mediabunny";
+import { drawn, isFigure, type How } from "./figure.ts";
 
 type Ask = { wants: Wants; asked?: Change[]; changes?: Change[]; keep?: { words: Word[]; plan: Plan }; from?: Plan; fromCards?: Card[]; shots?: Exact[]; plan?: Plan; said?: Word[]; seen?: unknown[] };
-const clips: Clip[] = [], stays = new AbortController().signal;
+const clips: Clip[] = [], made = new Map<number, File>(), stays = new AbortController().signal;
 let film: Film | null = null, bytes: Uint8Array | null = null;
 const tell = (text: string) => (window as unknown as { told?: (t: string) => void }).told?.(text);
 const round = (n: number, to = 2) => +n.toFixed(to);
@@ -37,9 +38,15 @@ async function sheet(cells: { src: string; says: string }[], across: number, w =
 
 const edit = {
   // What is in the files: the same numbers the editor decides by. id n is clip n.
-  async look() {
+  // A 3D figure is made into a clip first, in the shape of the film.
+  async look(how: How = {}) {
     const files = [...document.querySelector<HTMLInputElement>("#files")!.files!], out = [];
-    for (const [n, f] of files.entries()) { const c = await open(f, clips.length + 1); if (isBad(c)) out.push({ clip: n + 1, name: f.name, bad: c.why }); else { clips.push(c); tell(`opened ${n + 1} of ${files.length}`); out.push({ clip: n + 1, name: f.name, kind: c.kind, seconds: round(c.seconds), width: c.width, height: c.height, sound: Boolean(c.heard) }); } }
+    for (const [n, f] of files.entries()) {
+      const own = isFigure(f) ? await drawn(f, n, how, (p) => tell(`drawing the 3D figure of clip ${n + 1}, ${Math.round(p * 100)}%`)).catch((e: Error) => ({ id: n + 1, name: f.name, why: e.message })) : null;
+      if (own && "file" in own) made.set(n + 1, own.file);
+      const c = own && "why" in own ? own : await open(own?.file ?? f, clips.length + 1), moves = own && "told" in own ? { moves: own.told.map((m) => ({ name: m.name, from: round(m.from), to: round(m.to) })), missing: own.missing, all: own.all } : {};
+      if (isBad(c)) out.push({ clip: n + 1, name: f.name, bad: c.why }); else { clips.push(c); tell(`opened ${n + 1} of ${files.length}`); out.push({ clip: n + 1, name: f.name, kind: c.kind, seconds: round(c.seconds), width: c.width, height: c.height, sound: Boolean(c.heard), ...moves }); }
+    }
     return out;
   },
   async study() {
@@ -74,6 +81,8 @@ const edit = {
     } finally { input.dispose(); }
     return sheet(cells, Math.min(6, Math.max(3, cells.length)), f.width > f.height ? 300 : 200);
   },
+  // The clip a 3D figure became, for those who can't open the figure itself.
+  async clip(n: number) { bytes = new Uint8Array(await made.get(n)!.arrayBuffer()); return bytes.length; },
   piece(from: number, long: number) { let s = ""; const part = bytes!.subarray(from, from + long); for (let i = 0; i < part.length; i += 32768) s += String.fromCharCode(...part.subarray(i, i + 32768)); return btoa(s); },
   // For HyperFrames: where each clip stands on the picture at the start and the end of its shot, and the whole sound as a WAV.
   async parts(a: { wants: Wants; plan: Plan; width: number; height: number }) {
