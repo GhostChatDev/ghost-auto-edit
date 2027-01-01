@@ -11,6 +11,7 @@ Photos and videos in, a finished film out. It runs on the phone or computer itse
 - **Six styles:** Promo, Travel, Family, Product, Music, Talking. Each has its own look, rhythm, letters and songs. Up to 60 seconds; upright, square or wide.
 - **Ready prompts:** tap one, or type what you want. What stands in quotes is taken word for word, and what the app did not understand it says.
 - **Exact changes:** "Shot 3 shows clip 2 from 0:04", "Swap shots 1 and 4", "Make shot 2 3 seconds". The other shots stay as they were. The same by tapping a shot.
+- **Your own song:** pick one, or one that Comet Kit made. The app finds its beat and its best part, and cuts to it. Without one it writes the music itself.
 - **Long clips:** up to 20 minutes each. Only the pictures it needs are opened, so a file of 2 GB is no trouble. Of a long talk the film takes one part, and another version the next.
 - **Three steps:** Clips, Style, Film. Back goes one step back, also the phone's own Back; the X leaves, and asks first when something would be lost.
 - **Settings that stay:** words at the end of every film, a quick 720p picture for slower phones, and a new film that starts with the last style.

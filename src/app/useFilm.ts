@@ -4,6 +4,7 @@ import { moveCards, type Card } from "#src/edit/cards.ts";
 import { byShot, changeAll, type Change } from "#src/edit/change.ts";
 import { make, Trouble, type Film, type Step } from "#src/edit/make.ts";
 import type { Clip } from "#src/edit/open.ts";
+import type { Tune } from "#src/edit/own-song.ts";
 import type { Plan } from "#src/edit/plan.ts";
 import type { Result } from "#src/edit/result.ts";
 import { reword, type Line, type Word } from "#src/edit/words.ts";
@@ -15,11 +16,11 @@ export type Done = { url: string; film: Film; result: Result; quick: boolean; me
 export type At = { kind: "pick" } | { kind: "work"; step: Step; part: number; old: Done | null } | ({ kind: "done" } & Done);
 type Mended = { words: Word[]; plan: Plan; say: string; long?: number }; // captions put right by hand, the cut they belong to, and the voice-over they write down
 type Held = Done & { draft: Plan | null; lines: Word[] | null; cards: Card[]; end: string }; // the film while the clips are looked at again, with what was still waiting
-const CUT: (keyof Wants)[] = ["style", "seconds", "pace", "inTurn", "out", "seed"]; // these cut the film anew; the rest leaves the shots as they are
+const CUT: (keyof Wants)[] = ["style", "seconds", "pace", "inTurn", "out", "seed", "tune"]; // these cut the film anew; the rest leaves the shots as they are
 const SAID: (keyof Wants)[] = ["say", "speaker", "sound", "style"];
 const same = (a: Wants, b: Wants, keys: (keyof Wants)[]) => keys.every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k]));
 
-export function useFilm(clips: Clip[], start: () => Wants, quick: boolean) {
+export function useFilm(clips: Clip[], start: () => Wants, quick: boolean, tunes: Tune[]) {
   const [wants, setWants] = useState<Wants>(start), [at, setAt] = useState<At>({ kind: "pick" }), [wrong, setWrong] = useState("");
   const [draft, setDraft] = useState<Plan | null>(null), [before, setBefore] = useState<Done | null>(null);
   const [held, setHeld] = useState<Held | null>(null), [later, setLater] = useState<{ wants: Wants; cards: Card[] } | null>(null); // later: new choices, put aside while the film is looked at
@@ -45,7 +46,7 @@ export function useFilm(clips: Clip[], start: () => Wants, quick: boolean) {
       const mended: Mended | undefined = mends ? { words: mends.lines, plan: mends.film.plan, say: mends.film.wants.say, long: mends.film.spoke } : (last ?? held)?.mended;
       const fits = mended && mended.say.trim() === w.say.trim(), put = w.captions && fits ? mended : undefined, spoke = put?.long ? { words: put.words, long: put.long } : undefined, keep = put && !spoke ? { words: put.words, plan: put.plan } : undefined;
       const said = !put && o.plan && o.plan === last?.film.plan && same(w, last.film.wants, SAID) && last.film.said.length ? last.film.said : undefined;
-      const film = await make({ quick, plan: o.plan, asked: o.asked, from: shown, fromCards: seen, ...(await helpers()), clips, wants: w, said, keep, spoke, canvas: canvas.current!, signal: c.signal, onStep: (step, part) => left() || setAt({ kind: "work", step, part, old }) });
+      const film = await make({ quick, tune: tunes.find((t) => t.id === w.tune), plan: o.plan, asked: o.asked, from: shown, fromCards: seen, ...(await helpers()), clips, wants: w, said, keep, spoke, canvas: canvas.current!, signal: c.signal, onStep: (step, part) => left() || setAt({ kind: "work", step, part, old }) });
       if (left()) return;
       if (hand && !o.plan) film.notes.push("The shots are chosen anew, so the changes you made to single shots are not in this one.");
       film.notes.push(...(o.notes ?? []));
@@ -71,7 +72,7 @@ export function useFilm(clips: Clip[], start: () => Wants, quick: boolean) {
     }
     const got = changeAll(plan, items(), asked, next.seed);
     if (got.notes.length) { setWrong(got.notes.join(" ")); return; }
-    return run({ ...next, cards: moveCards(next.cards, got.now) }, { plan: asked.length ? got.plan : plan });
+    return run({ ...next, cards: moveCards(next.cards, got.now) }, { plan: asked.length ? got.plan : plan, notes: a?.song && next.tune ? ["This is another part of your own song. For the app's music, take your song out in Style."] : [] });
   };
   // One change in the list. Gives back which shot the tools stay with, or null when it couldn't be done.
   const edit = (c: Change, follow = -1): number | null => {

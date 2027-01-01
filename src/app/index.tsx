@@ -9,6 +9,8 @@ import { ask, type Asked } from "#src/edit/ask.ts";
 import type { Step } from "#src/edit/make.ts";
 import { mixed, type Wants } from "#src/edit/wants.ts";
 import { isBad, open, type Bad, type Clip } from "#src/edit/open.ts";
+import { openSong } from "#src/edit/open-song.ts";
+import type { Tune } from "#src/edit/own-song.ts";
 import { PROMPTS } from "#src/edit/prompts.ts";
 import { saveFilm } from "#src/edit/save.ts";
 import { STYLES } from "#src/edit/styles.ts";
@@ -40,7 +42,8 @@ export default function AutoEdit() {
   const [clips, setClips] = useState<Clip[]>([]), [bad, setBad] = useState<Bad[]>([]), [opening, setOpening] = useState(0), [saving, setSaving] = useState(false), [hears, setHears] = useState(false);
   const [text, setText] = useState(""), [read, setRead] = useState<Asked | null>(null), [fix, setFix] = useState(""), [fixed, setFixed] = useState<Asked | null>(null), [tab, setTab] = useState<Tab>("say");
   const keep = useSettings(), kept = keep.value, [place, setPlace] = useState<"clips" | "style">("clips"), [sheet, setSheet] = useState<"settings" | "leave" | null>(null), [saved, setSaved] = useState<string[]>([]);
-  const f = useFilm(clips, () => startOf(kept), kept.quick), { at, wants } = f, done = f.done;
+  const [tunes, setTunes] = useState<Tune[]>([]), [tuning, setTuning] = useState({ on: false, wrong: "" });
+  const f = useFilm(clips, () => startOf(kept), kept.quick, tunes), { at, wants } = f, done = f.done;
   const busy = useRef(false), round = useRef(0), next = useRef(1), used = useRef(""), set = useRef<Prompted>(null), head = useRef<HTMLHeadingElement>(null);
   const { say, toast } = useToast();
   useEffect(() => { void hearsHere().then(setHears); }, []);
@@ -67,6 +70,17 @@ export default function AutoEdit() {
       if (mine !== round.current) { if (!isBad(c)) c.close(); return; } // the person left meanwhile
       if (isBad(c)) setBad((b) => [...b, c]); else setClips((cs) => [...cs, c]);
     }
+  };
+  // The songs of films that can still be gone back to stay; the others give their memory back.
+  const song = async (file: File) => {
+    const mine = round.current;
+    setTuning({ on: true, wrong: "" });
+    const t = await openSong(file);
+    if (mine !== round.current) return;
+    setTuning({ on: false, wrong: "why" in t ? t.why : "" });
+    if ("why" in t) return;
+    const need = [t.id, done?.film.wants.tune, f.held?.film.wants.tune, f.before?.film.wants.tune];
+    setTunes((all) => [...all.filter((x) => x.id !== t.id && need.includes(x.id)), t]); f.set({ tune: t.id, ...(wants.sound === "clips" ? { sound: "both" } : {}) });
   };
   const drop = (c: Clip) => {
     if (clips.length === 1 && !shown && !opening) return leave();
@@ -101,7 +115,7 @@ export default function AutoEdit() {
   // One step back, out to the start, and along the steps. What would be lost is asked about first.
   const shown = done ?? f.held ?? (at.kind === "work" ? at.old : null), unsaved = [shown, f.before].filter((d): d is Done => d !== null && !saved.includes(d.url)); // the films that would be lost
   const working = at.kind === "work", inside = clips.length > 0 || opening > 0 || shown !== null;
-  const leave = () => { round.current++; busy.current = false; setOpening(0); clips.forEach((c) => c.close()); f.leave(); setClips([]); setBad([]); setText(""); setRead(null); setFix(""); setFixed(null); used.current = ""; set.current = null; setSaved([]); setTab("say"); setPlace("clips"); setSheet(null); scrollTo({ top: 0 }); };
+  const leave = () => { round.current++; busy.current = false; setOpening(0); clips.forEach((c) => c.close()); f.leave(); setClips([]); setBad([]); setText(""); setRead(null); setFix(""); setFixed(null); used.current = ""; set.current = null; setSaved([]); setTunes([]); setTuning({ on: false, wrong: "" }); setTab("say"); setPlace("clips"); setSheet(null); scrollTo({ top: 0 }); };
   const out = () => { if (shown && !unsaved.length && !working && !f.changed && !f.held?.draft && !f.held?.lines) leave(); else setSheet("leave"); };
   const go = (to: Place) => {
     if (to === "film") { if (f.newer) say("This is your film as it was. Your new choices wait in Style."); return f.resume(); }
@@ -160,7 +174,7 @@ export default function AutoEdit() {
               {text.trim() && text !== used.current ? <div className="do"><Button onClick={() => use(text)}>Use this prompt</Button></div> : null}
             </Ask>
             <h2 className="ae-or">Or choose</h2>
-            <Setup wants={wants} set={f.set} hears={hears} />
+            <Setup wants={wants} set={f.set} hears={hears} song={{ name: tunes.find((t) => t.id === wants.tune)?.name ?? "", opening: tuning.on, wrong: tuning.wrong, pick: (x) => void song(x), drop: () => f.set({ tune: "" }) }} />
           </> : null}
           {working ? <>
             <h1 ref={head} tabIndex={-1} aria-live="polite">{at.step === "music" && wants.captions ? "Writing the music and the captions" : SAYS[at.step]}</h1>
@@ -175,7 +189,7 @@ export default function AutoEdit() {
       </main>
       {at.kind === "pick" && !empty ? <div className="ae-bar"><p>{STYLES[wants.style].name}, {SHAPE[wants.shape]}, up to {wants.seconds} s{wants.cards.length ? `, ${wants.cards.length} ${wants.cards.length === 1 ? "card" : "cards"}` : ""}</p><div>
         {f.held ? <Button onClick={() => go("film")}><Undo2 size={18} aria-hidden="true" /> Back to my film</Button> : place === "clips" ? <Button disabled={opening > 0} onClick={() => setPlace("style")}><SlidersHorizontal size={18} aria-hidden="true" /> Choose style</Button> : null}
-        <Button kind="primary" disabled={!clips.length || opening > 0} onClick={first}><Clapperboard size={18} aria-hidden="true" /> Make my film</Button></div></div> : null}
+        <Button kind="primary" disabled={!clips.length || opening > 0 || tuning.on} onClick={first}><Clapperboard size={18} aria-hidden="true" /> Make my film</Button></div></div> : null}
       {done ? <div className="ae-bar">{f.changed && f.fits ? <><p>Your changes are not in the film yet.</p><div><Button onClick={f.forget}>Forget them</Button><Button kind="primary" onClick={() => void f.again(wants)}><Clapperboard size={18} aria-hidden="true" /> Make the changes</Button></div></>
         : <div>{f.fits ? <Button onClick={() => void f.again({ ...wants, seed: wants.seed + 1 })}><Shuffle size={18} aria-hidden="true" /> Another version</Button> : null}<Button kind="primary" disabled={saving} onClick={() => void save(done)}><Download size={18} aria-hidden="true" /> {saving ? "Saving" : "Save"}</Button></div>}</div> : null}
       {sheet === "settings" ? <Settings kept={kept} set={keepThis} saved={keep.saved} onClose={closeSheet} /> : null}

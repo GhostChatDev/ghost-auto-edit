@@ -39,8 +39,17 @@ Give the `.glb` of a hero or person with moves in `files`, like a video. It is d
    `{"files":["ninja.glb"],"moves":["walk","strike","win"],"out":"film.mp4","shots":[{"clip":1,"from":0.2,"seconds":1.5},{"clip":1,"from":2.5,"seconds":1.5}]}`
 3. `moves` counts for all heroes in the film. `change_film` remembers them; for other moves make the film again.
 
-Each hero takes about 20 seconds to draw on a computer without a graphics card. A `.glb` without moves (a thing, a house), sprite sheets and songs of Comet Kit can't be used yet:
+Each hero takes about 20 seconds to draw on a computer without a graphics card. A `.glb` without moves (a thing, a house) and sprite sheets of Comet Kit can't be used yet:
 for a thing give its preview picture as a photo.
+
+## Own songs and sounds (Comet Kit)
+
+- `music`: a sound file for under the film, `{"files":[...],"music":"song.wav","out":"film.mp4"}`. Its best part is found and the cuts fall on its beat, so the film
+  may be up to a bar shorter than asked. "Another song" in `change_film` takes another part of it; `"music":""` goes back to the studio's own.
+- `sounds`: single sounds where you want them, `[{"file":"coin.wav","at":2.5,"loud":0.8}]`. Put them on a cut: `change_film` and the list of shots give the seconds.
+  A recorded voice gets `"speaks":true`, then the music steps back.
+- Comet Kit makes both: `make_song` (`{"recipe":{"kind":"music","tempo":104,"mood":"neon","length":30}}`) and `make_sound`. It has no speaking voice; that is `say` here.
+- Only songs the person made or may use.
 
 ## Planning like an editor
 

@@ -30,6 +30,16 @@ export async function readable(file, { picture }, signal) {
   try { await run('ffmpeg', ['-v', 'error', '-y', '-i', file, '-map', '0:v:0', '-map', '0:a:0?', ...look, '-c:a', 'libopus', '-b:a', '160k', '-ac', '2', part], signal); renameSync(part, to); return to; } catch (e) { rmSync(part, { force: true }); throw e; }
 }
 
+/** A song or a sound as a WAV, for kinds that not every Chrome plays; kept for the next time. */
+export async function playable(file, signal) {
+  if (/\.(wav|mp3|ogg|opus|flac)$/i.test(file) || !hasFfmpeg()) return file;
+  const s = statSync(file), folder = join(tmpdir(), `auto-edit-clips-${process.getuid?.() ?? 0}`), to = join(folder, `${createHash('sha256').update(`${file}|${s.size}|${s.mtimeMs}|sound`).digest('hex').slice(0, 24)}.wav`);
+  if (existsSync(to)) return to;
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  const part = `${to}.${process.pid}.wav`;
+  try { await run('ffmpeg', ['-v', 'error', '-y', '-i', file, '-vn', '-t', '300', '-ac', '2', '-ar', '44100', part], signal); renameSync(part, to); return to; } catch { rmSync(part, { force: true }); return file; }
+}
+
 /** The film with AAC sound, in the place of the one with Opus. The picture is copied as it is. */
 export async function withAac(file, signal) {
   const part = `${file}.part.mp4`;

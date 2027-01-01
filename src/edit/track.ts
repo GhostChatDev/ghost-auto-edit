@@ -3,6 +3,7 @@ import { homes, placeCards, type Placed } from "./cards.ts";
 import { mixDown, type Two } from "./mix.ts";
 import type { Stage } from "./music/band.mjs";
 import { sounds, type Clip } from "./open.ts";
+import { laid, partFor, strewn, type Sound, type Tune } from "./own-song.ts";
 import type { Plan } from "./plan.ts";
 import { cues, effects } from "./sfx.ts";
 import { RATE, songFor } from "./song.ts";
@@ -64,7 +65,8 @@ async function songBeside(w: Wants, seconds: number, signal: AbortSignal): Promi
   } catch { signal.throwIfAborted(); return songFor(w.style, seconds, w.seed + w.song); }
 }
 
-export async function track(p: Plan, w: Wants, clips: Clip[], own: Two | undefined, voice: Voice | undefined, signal: AbortSignal, cards: Placed[] = []): Promise<Stage> {
-  const music = w.sound === "clips" ? undefined : await songBeside(w, p.seconds, signal), photos = new Set(clips.filter((c) => c.kind === "photo").map((c) => c.id));
-  return mixDown({ seconds: p.seconds, music, loud: w.loud, effects: w.effects ? effects(cues(p, { style: w.style, words: w.words, end: w.end, endAt: endAt(p), photos, join: w.join, cards, confetti: w.confetti }), p.seconds, w.seed) : undefined, clips: own, voice: voice && { wave: voice.wave, at: VOICE_AT } });
+export async function track(p: Plan, w: Wants, clips: Clip[], own: Two | undefined, voice: Voice | undefined, signal: AbortSignal, cards: Placed[] = [], mine: { tune?: Tune; sounds?: Sound[] } = {}): Promise<Stage> {
+  const tune = w.tune ? mine.tune : undefined, list = mine.sounds ?? [];
+  const music = w.sound === "clips" ? undefined : tune ? laid(tune, partFor(tune, p.seconds, w.song, { known: p.bpm }), p.seconds) : await songBeside(w, p.seconds, signal), photos = new Set(clips.filter((c) => c.kind === "photo").map((c) => c.id));
+  return mixDown({ seconds: p.seconds, music, loud: w.loud, effects: strewn(list.filter((x) => !x.speaks), p.seconds, w.effects ? effects(cues(p, { style: w.style, words: w.words, end: w.end, endAt: endAt(p), photos, join: w.join, cards, confetti: w.confetti }), p.seconds, w.seed) : undefined), clips: strewn(list.filter((x) => x.speaks), p.seconds, own), voice: voice && { wave: voice.wave, at: VOICE_AT } });
 }
