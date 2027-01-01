@@ -11,4 +11,5 @@ Made by ffmpeg 6 and Pillow from test patterns; nobody is in them.
 | turned.jpg | a photo with a turn flag |
 | hevc10.mov | HEVC with 10 bits, as iPhones film: not every browser opens it |
 | broken.mp4 | not a video |
+| hero.glb | a 3D hero with 25 moves, made with Comet Kit (`make_hero`, "red ninja", `moves: all`); the licence for what is made with it is inside the file |
 | short.mp4 | 1.4 seconds: opens, but is too little for a film |

@@ -1,7 +1,8 @@
 // What the studio can do, for the plain command (studio.mjs) and for MCP (mcp.mjs). Each tool: what it says of itself, its
 // arguments, and the work. Films are made by the same engine as in the app (engine/index.html), in a Chrome without a window.
 import { randomUUID } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CARDS, CARD_KINDS, FIXES, JOIN_IDS, LENGTHS, LOOKS, LOOK_IDS, PROMPTS, STYLES, STYLE_IDS, WANTS, ask, mixed } from './engine/brain.mjs';
@@ -14,7 +15,9 @@ const HERE = dirname(fileURLToPath(import.meta.url)), ENGINE = join(HERE, 'engin
 class Refused extends Error {}
 const no = (text) => { throw new Refused(text); };
 const str = (says, more = {}) => ({ type: 'string', description: says, ...more }), num = (says, more = {}) => ({ type: 'number', description: says, ...more }), bool = (says) => ({ type: 'boolean', description: says });
-const FILES = { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 20, description: 'Photos and videos on this computer, 1 to 20. The first is clip 1.' };
+const FILES = { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 20, description: 'Photos, videos and 3D figures with moves (.glb, as Comet Kit makes them) on this computer, 1 to 20. The first is clip 1.' };
+const MOVES = { type: 'array', items: str('Move', { maxLength: 60 }), minItems: 1, maxItems: 8, description: 'For 3D figures: the moves to show, in this order, by the names look_at_clips gives, such as ["walk","strike"]. Left out: up to five that show a figure well.' };
+const is3d = (f) => /\.glb$/i.test(f);
 const CARD = { type: 'object', additionalProperties: false, required: ['kind'], properties: {
   kind: str(CARD_KINDS.map((k) => `${k}: ${CARDS[k].says.toLowerCase()}`).join('; '), { enum: CARD_KINDS }), shot: num('The shot it comes in with; 0 or left out: where it fits', { minimum: 0, maximum: 400 }), text: str('The main words; for number the number itself, "1,200+"; for count the last word', { maxLength: 160 }),
   sub: str('Smaller words: who that is, who said it, what costs it, what is counted', { maxLength: 100 }), items: { type: 'array', items: str('A point, or the name of a bar', { maxLength: 60 }), maxItems: 6, description: 'points: up to 4; bars: up to 6 names' }, values: { type: 'array', items: num('A bar', { minimum: 0 }), maxItems: 6, description: 'bars: one number for each name' },
@@ -77,16 +80,18 @@ function free(out, files) {
 }
 const emptyOrNew = (to) => { if (existsSync(to) && (!statSync(to).isDirectory() || readdirSync(to).length)) no(`${to} is not empty. Give a new folder.`); return to; };
 const s1 = (x) => `${x.toFixed(1)} s`;
-const shotTable = (p, files) => p.shots.map((s, i) => `shot ${i + 1}: ${s1(s.start / p.fps)} to ${s1((s.start + s.frames) / p.fps)}, clip ${s.item}${/\.(jpe?g|png|webp|heic|avif|gif)$/i.test(files[s.item - 1]) ? ' (photo)' : ` from ${s1(s.from)}`}${s.zoom ? `, zoom ${s.zoom.toFixed(2)}` : ''}${s.voice ? `, over the voice of clip ${s.voice.item}` : ''}`).join('\n');
+const moveAt = (c, at) => c?.moves?.find((m) => at < m.to)?.name;
+const lacking = (seen) => seen.filter((c) => c.missing?.length).map((c) => `clip ${c.clip} doesn't have the move ${c.missing.join(', ')}; it has ${c.all.join(', ')}.`);
+const shotTable = (p, files, seen = []) => p.shots.map((s, i) => `shot ${i + 1}: ${s1(s.start / p.fps)} to ${s1((s.start + s.frames) / p.fps)}, clip ${s.item}${/\.(jpe?g|png|webp|heic|avif|gif)$/i.test(files[s.item - 1]) ? ' (photo)' : ` from ${s1(s.from)}`}${moveAt(seen[s.item - 1], s.from + s.frames / p.fps / 2) ? ` (${moveAt(seen[s.item - 1], s.from + s.frames / p.fps / 2)})` : ''}${s.zoom ? `, zoom ${s.zoom.toFixed(2)}` : ''}${s.voice ? `, over the voice of clip ${s.voice.item}` : ''}`).join('\n');
 
 /** The engine with these files open. What Chrome can't open, ffmpeg turns into what it can. */
-async function withClips(files, ctx, job) {
+async function withClips(files, ctx, job, how = {}) {
   ctx.signal?.throwIfAborted();
   const first = [];
   for (const f of files) { const p = /\.(mp4|mov|m4v|webm|mkv|avi|3gp|mts|m2ts|wmv|flv|mpg|mpeg)$/i.test(f) ? await probe(f) : null; first.push(p?.video && /^(hevc|prores|mpeg2video|mpeg4|wmv\w*|mjpeg|dvvideo)$/.test(p.video.codec) ? await (ctx.progress('getting a clip ready'), readable(f, { picture: true }, ctx.signal)) : f); }
-  const attempt = async (use) => { const page = await openPage(ENGINE, { told: ctx.progress, signal: ctx.signal }); try { await page.give(use); return { page, seen: await page.run('look') }; } catch (e) { await page.close(); throw e; } };
+  const attempt = async (use) => { const page = await openPage(ENGINE, { told: ctx.progress, signal: ctx.signal }); try { await page.give(use); return { page, seen: await page.run('look', how) }; } catch (e) { await page.close(); throw e; } };
   let { page, seen } = await attempt(first);
-  const again = await Promise.all(seen.map(async (c, i) => { if (!hasFfmpeg() || first[i] !== files[i]) return null; if (c.bad) return { picture: true }; if (c.kind === 'video' && !c.sound && (await probe(files[i]))?.audio) return { picture: false }; return null; }));
+  const again = await Promise.all(seen.map(async (c, i) => { if (!hasFfmpeg() || first[i] !== files[i] || is3d(files[i])) return null; if (c.bad) return { picture: true }; if (c.kind === 'video' && !c.sound && (await probe(files[i]))?.audio) return { picture: false }; return null; }));
   if (again.some(Boolean)) {
     await page.close();
     const use = [];
@@ -99,7 +104,7 @@ async function take(page, size, to) { const parts = [], step = 6_000_000; for (l
 
 async function film(files, to, want, ctx, extra = {}) {
   const t = Date.now(), out = join(dirname(to), `.${basename(to, extname(to))}.${process.pid}.${randomUUID().slice(0, 8)}.part.mp4`); // takes its name when it is whole: a film that is there stays until then
-  try { return await withClips(files, ctx, async (page) => {
+  try { return await withClips(files, ctx, async (page, seen) => {
     const f = await page.run('film', want).catch((e) => { throw ctx.signal?.aborted || /^(Chrome|The engine)/.test(e.message) ? e : new Refused(e.message); });
     await take(page, f.bytes, out);
     ctx.progress('finishing the sound');
@@ -109,13 +114,13 @@ async function film(files, to, want, ctx, extra = {}) {
     ctx.signal?.throwIfAborted();
     renameSync(out, to);
     writeFileSync(sheet, signed(Buffer.from(f.sheet, 'base64')));
-    writeFileSync(jsonOf(to), JSON.stringify({ made: 'ghost-auto-edit', version: 1, files, wants: f.wants, plan: f.plan, said: f.said, width: f.width, height: f.height }, null, 1));
+    writeFileSync(jsonOf(to), JSON.stringify({ made: 'ghost-auto-edit', version: 1, files, ...(extra.moves ? { moves: extra.moves } : {}), wants: f.wants, plan: f.plan, said: f.said, width: f.width, height: f.height }, null, 1));
     const lines = [`Made ${to}: ${s1(f.plan.seconds)}, ${f.width} x ${f.height}, ${f.plan.shots.length} shots, style ${STYLES[f.wants.style].name}, ${(size / 1e6).toFixed(1)} MB, in ${Math.round((Date.now() - t) / 1000)} s.`,
-      ...(extra.read ? readBack(extra.read) : []), ...[...f.notes, ...(extra.notes ?? [])].map((x) => `Mind: ${x}`),
+      ...(extra.read ? readBack(extra.read) : []), ...[...f.notes, ...(extra.notes ?? []), ...lacking(seen)].map((x) => `Mind: ${x}`),
       ...(f.plan.seconds < f.wants.seconds * 0.6 && !want.shots && !want.plan ? ['Shorter than asked: with these clips a longer film would drag. More clips make a longer one; your own `shots` or a slower pace too.'] : []), ...(f.left ? [`${f.left} clip(s) are not in it: nearly the same as another, too short, or no room.`] : []), ...(f.quiet ? ['No captions: there is no voice-over, and no words were given in `said`.'] : []),
-      ...(big && !small ? [`It is bigger than ${extra.mb} MB, and ${hasFfmpeg() ? 'so small it would look bad: make it shorter' : 'only ffmpeg can make it smaller'}.`] : []), ...(!aac ? ['Its sound is Opus, which some apps play silent: install ffmpeg for AAC.'] : []), `Checks: ${f.wrong.length ? `NOT GOOD: ${f.wrong.join('; ')}` : 'length, every shot, sound: good'}.`, shotTable(f.plan, files), `Look at the picture of its shots before you hand it over: ${sheet}`, `To change it: change_film {"film":"${to}", "prompt":"Another moment for shot 3"}`];
+      ...(big && !small ? [`It is bigger than ${extra.mb} MB, and ${hasFfmpeg() ? 'so small it would look bad: make it shorter' : 'only ffmpeg can make it smaller'}.`] : []), ...(!aac ? ['Its sound is Opus, which some apps play silent: install ffmpeg for AAC.'] : []), `Checks: ${f.wrong.length ? `NOT GOOD: ${f.wrong.join('; ')}` : 'length, every shot, sound: good'}.`, shotTable(f.plan, files, seen), `Look at the picture of its shots before you hand it over: ${sheet}`, `To change it: change_film {"film":"${to}", "prompt":"Another moment for shot 3"}`];
     return { text: lines.join('\n'), pictures: [sheet], ok: !f.wrong.length };
-  }); } finally { rmSync(out, { force: true }); }
+  }, { shape: want.wants.shape, moves: extra.moves }); } finally { rmSync(out, { force: true }); }
 }
 const readBack = (a) => [...(a.did.length ? [`Understood: ${a.did.join('; ')}.`] : []), ...(a.unsure.length ? [`NOT understood, so not done: ${a.unsure.join('; ')}.`] : [])];
 const homeless = (w) => (w.cards ? { ...w, cards: w.cards.map((c) => ({ shot: 0, ...c })) } : w); // a card without a shot gets one when the film is cut
@@ -123,19 +128,19 @@ const CUT = ['style', 'seconds', 'pace', 'inTurn', 'out', 'seed'];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 export const TOOLS = [
-  { name: 'look_at_clips', long: true, says: 'Start here. Looks at photos and videos and says what is in them: length, size, sound, where somebody speaks, and the best moments with points. Gives a picture of those moments to look at. Changes nothing.',
-    args: { type: 'object', additionalProperties: false, required: ['files'], properties: { files: FILES, sheet: str('Where the picture goes, ending in .jpg (else clips.sheet.jpg in the current folder)') } },
-    run: async ({ files, sheet }, ctx) => { const to = resolve(sheet ?? 'clips.sheet.jpg'), list = filesOf(files);
+  { name: 'look_at_clips', long: true, says: 'Start here. Looks at photos, videos and 3D figures and says what is in them: length, size, sound, where somebody speaks, which move a 3D figure does when, and the best moments with points. Gives a picture of those moments to look at. Changes nothing.',
+    args: { type: 'object', additionalProperties: false, required: ['files'], properties: { files: FILES, moves: MOVES, sheet: str('Where the picture goes, ending in .jpg (else clips.sheet.jpg in the current folder)') } },
+    run: async ({ files, moves, sheet }, ctx) => { const to = resolve(sheet ?? 'clips.sheet.jpg'), list = filesOf(files);
       if (!/\.jpe?g$/i.test(to)) no('sheet must end in .jpg.');
       if (list.map(real).includes(real(to)) || (existsSync(to) && !mine(to))) no(`${to} is there already; give the picture another name.`);
       return withClips(list, ctx, async (page, seen) => {
       const r = await page.run('study');
       mkdirSync(dirname(to), { recursive: true }); writeFileSync(to, signed(Buffer.from(r.sheet, 'base64')));
-      return { pictures: [to], text: seen.map((c, i) => `clip ${c.clip}: ${c.name}, ${c.kind === 'photo' ? 'photo' : s1(c.seconds)}, ${c.width} x ${c.height}${c.kind === 'video' ? `, ${c.sound ? (r.clips[i].speech.length ? `sound or speech at ${r.clips[i].speech.slice(0, 12).map(([a, b]) => `${a}-${b}`).join(', ')}` : 'sound, nobody speaks') : 'no sound'}; best moments ${r.clips[i].best.map((b) => `${b.at} s (${b.points})`).join(', ')}` : ''}${r.clips[i].light < 0.2 ? '; dark' : ''}`).join('\n') };
-    }); } },
-  { name: 'make_film', long: true, says: 'Makes a film from photos and videos: chooses the best moments, cuts them on the beat, adds music, effects, words and a voice-over made by math. Say it with `prompt`, with exact `wants`, or give every shot yourself in `shots`. Gives the .mp4, a picture of its shots and a .film.json it can be changed by.',
-    args: { type: 'object', additionalProperties: false, required: ['files', 'out'], properties: { files: FILES, out: OUT, prompt: PROMPT, wants: WANT, shots: SHOTS, changes: CHANGES, said: SAID, max_mb: MB } },
-    run: async ({ files, out, prompt = '', wants = {}, shots, changes = [], said, max_mb: mb }, ctx) => { const a = ask(prompt), list = filesOf(files), to = free(outOf(out), list); return film(list, to, { wants: { ...mixed(WANTS, a), ...homeless(wants), ...(said?.length ? { captions: true } : {}) }, asked: a.changes, changes, shots, said: said?.length ? said : undefined }, ctx, { read: prompt ? a : null, mb }); } },
+      return { pictures: [to], text: seen.map((c, i) => `clip ${c.clip}: ${c.name}, ${c.kind === 'photo' ? 'photo' : s1(c.seconds)}, ${c.moves ? 'drawn in the shape of the film' : `${c.width} x ${c.height}`}${c.kind === 'video' ? `, ${c.sound ? (r.clips[i].speech.length ? `sound or speech at ${r.clips[i].speech.slice(0, 12).map(([a, b]) => `${a}-${b}`).join(', ')}` : 'sound, nobody speaks') : 'no sound'}; best moments ${r.clips[i].best.map((b) => `${b.at} s (${b.points})`).join(', ')}` : ''}${r.clips[i].light < 0.2 ? '; dark' : ''}${c.moves ? `\n  3D figure. Moves in this clip: ${c.moves.map((m) => `${m.name} ${m.from}-${m.to} s`).join(', ')}. All it has: ${c.all.join(', ')}` : ''}`).concat(lacking(seen).map((x) => `Mind: ${x}`)).join('\n') };
+    }, { moves, small: true }); } },
+  { name: 'make_film', long: true, says: 'Makes a film from photos, videos and 3D figures: chooses the best moments, cuts them on the beat, adds music, effects, words and a voice-over made by math. Say it with `prompt`, with exact `wants`, or give every shot yourself in `shots`. Gives the .mp4, a picture of its shots and a .film.json it can be changed by.',
+    args: { type: 'object', additionalProperties: false, required: ['files', 'out'], properties: { files: FILES, moves: MOVES, out: OUT, prompt: PROMPT, wants: WANT, shots: SHOTS, changes: CHANGES, said: SAID, max_mb: MB } },
+    run: async ({ files, moves, out, prompt = '', wants = {}, shots, changes = [], said, max_mb: mb }, ctx) => { const a = ask(prompt), list = filesOf(files), to = free(outOf(out), list); return film(list, to, { wants: { ...mixed(WANTS, a), ...homeless(wants), ...(said?.length ? { captions: true } : {}) }, asked: a.changes, changes, shots, said: said?.length ? said : undefined }, ctx, { read: prompt ? a : null, mb, moves }); } },
   { name: 'change_film', long: true, says: 'Changes a film made here, exactly: only the shots, words, sounds or colours you name; all else stays as it was. With `prompt` ("Use clip 4 from 0:02 in shot 1"), `changes` or `wants`. Another style, length or pace cuts it anew.',
     args: { type: 'object', additionalProperties: false, required: ['film'], properties: { film: FILM, out: str('Where the changed film goes (else the old one is replaced)'), prompt: PROMPT, changes: CHANGES, wants: WANT, said: SAID, max_mb: MB } },
     run: async ({ film: f, out, prompt = '', changes = [], wants = {}, said, max_mb: mb }, ctx) => {
@@ -147,7 +152,7 @@ export const TOOLS = [
       if (!a.changes.length && !changes.length && !anew && !said?.length && same(now, old)) no([`Nothing to change was found.`, ...readBack(a)].join(' '));
       // Captions that were given go with their clips: this studio can't hear them again.
       const keep = !said?.length && now.captions && !now.say.trim() && !old.say.trim() && m.said?.length ? { words: m.said, plan: m.plan } : undefined;
-      return film(list, free(outOf(out ?? f), list), { wants: now, asked: a.changes.filter(stay), changes: changes.filter(stay), plan: anew ? undefined : m.plan, from: m.plan, fromCards: old.cards, said: said?.length ? said : undefined, keep }, ctx, { read: prompt ? a : null, mb, notes });
+      return film(list, free(outOf(out ?? f), list), { wants: now, asked: a.changes.filter(stay), changes: changes.filter(stay), plan: anew ? undefined : m.plan, from: m.plan, fromCards: old.cards, said: said?.length ? said : undefined, keep }, ctx, { read: prompt ? a : null, mb, notes, moves: m.moves });
     } },
   { name: 'check_film', long: true, says: 'Measures a finished film as an eye and an ear would: length, loudness, black or silent stretches, its shots. Needs ffmpeg.',
     args: { type: 'object', additionalProperties: false, required: ['film'], properties: { film: FILM } },
@@ -172,7 +177,9 @@ export const TOOLS = [
     run: async (a) => ({ text: handbook(a, no) }) },
   { name: 'to_hyperframes', long: true, says: 'Writes a film made here as a HyperFrames project (HTML), to go on with its text, motion and graphics by hand or with the HyperFrames skills, and render it with `npx hyperframes render`.',
     args: { type: 'object', additionalProperties: false, required: ['film', 'folder'], properties: { film: FILM, folder: str('A new or empty folder') } },
-    run: async ({ film: f, folder }, ctx) => { const m = memory(f), files = filesOf(m.files), to = emptyOrNew(resolve(folder)); return withClips(files, ctx, async (page) => { const parts = await page.run('parts', m); await take(page, parts.bytes, join(to, 'assets/sound.wav')); const text = project(m, files, parts.places, to, { copy: copyFileSync }); return { text }; }).catch((e) => { throw e.code === 'FULL' ? new Refused(e.message) : e; }); } },
+    run: async ({ film: f, folder }, ctx) => { const m = memory(f), files = filesOf(m.files), to = emptyOrNew(resolve(folder)), desk = mkdtempSync(join(tmpdir(), 'auto-edit-3d-')); return withClips(files, ctx, async (page) => {
+      const use = [...files]; for (const [i, f] of files.entries()) if (is3d(f) && m.plan.shots.some((s) => s.item === i + 1)) await take(page, await page.run('clip', i + 1), (use[i] = join(desk, `${i + 1}.mp4`))); // HyperFrames gets the clip it became
+      const parts = await page.run('parts', m); await take(page, parts.bytes, join(to, 'assets/sound.wav')); const text = project(m, use, parts.places, to, { copy: copyFileSync }); return { text }; }, { shape: m.wants.shape, moves: m.moves }).finally(() => rmSync(desk, { recursive: true, force: true })).catch((e) => { throw e.code === 'FULL' ? new Refused(e.message) : e; }); } },
 ];
 
 /** Runs one tool. Always gives { ok, text, pictures, code }; code 0 good, 1 red, 2 not understood. */
