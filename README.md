@@ -1,0 +1,1 @@
+# ghost-auto-edit
