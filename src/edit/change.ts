@@ -64,6 +64,20 @@ export function change(p: Plan, clips: Item[], c: Change, seed = 1): Plan | stri
   return other ? put(n, other, c.from) ?? done() : noClip(c.clip);
 }
 
+// Several changes said at once: every shot number is the one the person sees now, before any of them is made.
+export function changeAll(p: Plan, clips: Item[], all: Change[], seed = 1): { plan: Plan; notes: string[] } {
+  const notes: string[] = [], tagged = p.shots.map((s, i) => ({ ...s, was: i + 1 })); // the tag goes along with its shot
+  let plan: Plan = { ...p, shots: tagged };
+  const now = (n: number) => (plan.shots as typeof tagged).findIndex((s) => s.was === n) + 1, gone = (n: number) => n >= 1 && n <= p.shots.length && !now(n);
+  for (const c of [...all.filter((x) => x.do === "out"), ...all.filter((x) => x.do !== "out")]) {
+    const shots = c.do === "open" || c.do === "close" ? [] : c.do === "swap" ? [c.shot, c.with] : [c.shot], lost = shots.find(gone);
+    if (lost) { if (c.do !== "out") notes.push(`Shot ${lost} goes out, so nothing else was done with it.`); continue; }
+    const at = (n: number) => now(n) || n, got = change(plan, clips, c.do === "open" || c.do === "close" ? c : c.do === "swap" ? { ...c, shot: at(c.shot), with: at(c.with) } : { ...c, shot: at(c.shot) }, seed);
+    if (typeof got === "string") notes.push(got); else plan = got;
+  }
+  return { plan: { ...plan, shots: (plan.shots as typeof tagged).map(({ was: _, ...s }) => s) }, notes };
+}
+
 // A cut list written by hand, or by an AI through the studio: exactly these parts of these clips, one after the other.
 export type Exact = { clip: number; seconds: number; from?: number; zoom?: number; across?: number; down?: number };
 export function exact(list: Exact[], clips: Item[], o: { bpm: number; fps?: number; seed?: number }): Plan | string {

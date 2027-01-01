@@ -19,7 +19,7 @@ As an MCP server: `node mcp.mjs` (`AUTO_EDIT_FOLDER` is where films go).
 
 1. `look_at_clips` with every file. **Look at its picture.** Know what each clip shows before you plan.
 2. Decide in one line: who is it for, what is the one thing they should remember, where is it shown.
-   Reels, Shorts, TikTok: `tall`. YouTube, a page: `wide`. A feed: `square`.
+   Reels, Shorts, TikTok: `upright`. YouTube, a page: `wide`. A feed: `square`.
 3. `make_film` with a prompt in plain words. The studio finds the cuts. For your own cut, give `shots`:
    `[{"clip":2,"from":1.3,"seconds":1.5},{"clip":1,"seconds":1,"zoom":1.4}]`.
 4. **Look at the picture of its shots.** Ask: does the first shot stop a thumb? Is every shot about the one thing?
@@ -41,6 +41,8 @@ As an MCP server: `node mcp.mjs` (`AUTO_EDIT_FOLDER` is where films go).
 
 `prompts` lists ready ones; `understand` says what a sentence would do without making anything. Exact changes name the shot and the time:
 `Use clip 3 from 0:05 in shot 2.` `Shot 4 lasts 2 seconds.` `Take out shot 5.` `Shot 1 closer.` `Swap shots 2 and 3.` `Black and white.`
+Captions come from the voice-over (`say`), or from words you give with their times (`said`): this studio does not listen to the clips.
+Several changes in one sentence all mean the shot numbers you see now. `Without clip 3`, `start with clip 2` stay so for every later version.
 What it did not understand is said in the answer: put it in other words, or use `wants` and `shots`.
 
 ## HyperFrames

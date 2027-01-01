@@ -52,10 +52,10 @@ async function songBeside(w: Wants, seconds: number, signal: AbortSignal): Promi
       return await new Promise<Two>((ok, no) => {
         worker.onmessage = (e: MessageEvent<Two>) => ok(e.data); worker.onerror = (e) => { e.preventDefault(); no(new Error("no worker here")); };
         signal.addEventListener("abort", () => no(signal.reason), { once: true });
-        worker.postMessage({ style: w.style, seconds, seed: w.seed });
+        worker.postMessage({ style: w.style, seconds, seed: w.seed + w.song });
       });
     } finally { worker.terminate(); }
-  } catch { signal.throwIfAborted(); return songFor(w.style, seconds, w.seed); }
+  } catch { signal.throwIfAborted(); return songFor(w.style, seconds, w.seed + w.song); }
 }
 
 export async function track(p: Plan, w: Wants, clips: Clip[], own: Two | undefined, voice: Voice | undefined, signal: AbortSignal): Promise<Stage> {

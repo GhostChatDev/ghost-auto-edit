@@ -6,6 +6,7 @@ import { Meter } from "#src/components/parts.tsx";
 import { useToast } from "#src/components/Toast.tsx";
 import { ask, type Asked } from "#src/edit/ask.ts";
 import type { Film, Step } from "#src/edit/make.ts";
+import type { Wants } from "#src/edit/wants.ts";
 import { isBad, open, type Bad, type Clip } from "#src/edit/open.ts";
 import { FIXES, PROMPTS } from "#src/edit/prompts.ts";
 import { asText, rows, type Result } from "#src/edit/result.ts";
@@ -25,12 +26,14 @@ import "./app.css";
 const NAME = "Ghost Auto Edit";
 const MOST = 20;
 const SAYS: Record<Step, string> = { look: "Looking for the best moments", music: "Writing the music", film: "Cutting your film", check: "Playing it back to check" };
+type Prompted = { was: Wants; did: Partial<Wants> } | null;
+const withoutPrompt = (now: Wants, p: Prompted): Wants => (p ? { ...now, ...Object.fromEntries((Object.keys(p.did) as (keyof Wants)[]).filter((k) => JSON.stringify(now[k]) === JSON.stringify(p.did[k])).map((k) => [k, p.was[k]])) } : now);
 
 export default function AutoEdit() {
   const [clips, setClips] = useState<Clip[]>([]), [bad, setBad] = useState<Bad[]>([]), [opening, setOpening] = useState(0), [saving, setSaving] = useState(false), [hears, setHears] = useState(false);
   const [text, setText] = useState(""), [read, setRead] = useState<Asked | null>(null), [fix, setFix] = useState(""), [fixed, setFixed] = useState<Asked | null>(null);
   const f = useFilm(clips), { at, wants } = f, done = f.done;
-  const busy = useRef(false), next = useRef(1), used = useRef(""), head = useRef<HTMLHeadingElement>(null);
+  const busy = useRef(false), next = useRef(1), used = useRef(""), set = useRef<Prompted>(null), head = useRef<HTMLHeadingElement>(null);
   const { say, toast } = useToast();
   useEffect(() => { void hearsHere().then(setHears); }, []);
   const was = useRef(at.kind);
@@ -53,11 +56,21 @@ export default function AutoEdit() {
       if (isBad(c)) setBad((b) => [...b, c]); else setClips((cs) => [...cs, c]);
     }
   };
-  const drop = (c: Clip) => { c.close(); setClips((cs) => cs.filter((x) => x !== c)); };
+  const drop = (c: Clip) => {
+    const n = clips.indexOf(c) + 1, after = (x: number) => (x === n ? 0 : x > n ? x - 1 : x);
+    c.close(); setClips((cs) => cs.filter((x) => x !== c));
+    f.set({ out: wants.out.map(after).filter(Boolean), open: after(wants.open), close: after(wants.close) }); // the numbers go along
+  };
 
   // The prompt sets the choices below it. What was typed and not yet used is used when the film is made.
-  const use = (t: string): Asked => { const a = ask(t); used.current = t; setText(t); setRead(a); f.set(a.wants); return a; };
-  const first = () => { const a = text !== used.current ? use(text) : read; setFix(""); setFixed(null); void f.first({ ...wants, ...(text !== used.current || a !== read ? a?.wants : {}) }, a); };
+  // Another prompt takes back what the one before set, as long as nobody chose something else by hand since.
+  const use = (t: string) => {
+    const a = ask(t), now: Wants = { ...withoutPrompt(wants, set.current), ...a.wants };
+    set.current = { was: withoutPrompt(wants, set.current), did: a.wants };
+    used.current = t; setText(t); setRead(a); f.set(now);
+    return { a, now };
+  };
+  const first = () => { const { a, now } = text !== used.current ? use(text) : { a: read, now: wants }; setFix(""); setFixed(null); void f.first(now, a); };
   const mend = () => {
     const a = ask(fix);
     setFixed(a);
@@ -100,10 +113,10 @@ export default function AutoEdit() {
           </> : null}
           {at.kind === "pick" && !empty ? <>
             <h1 ref={head} tabIndex={-1}>{clips.length} {clips.length === 1 ? "clip" : "clips"} ready</h1>
-            <div className="do"><Button kind="primary" disabled={!clips.length || opening > 0} onClick={first}><Clapperboard size={18} aria-hidden="true" /> Make my film</Button>{picker("Add more", false)}</div>
+            <div className="do"><Button kind="primary" disabled={!clips.length || opening > 0} onClick={first}><Clapperboard size={18} aria-hidden="true" /> Make my film</Button>{picker("Add more", false)}{f.held ? <Button kind="ghost" onClick={f.resume}><Undo2 size={18} aria-hidden="true" /> Back to my film</Button> : null}</div>
             {f.wrong ? <p className="ae-wrong" role="alert">{f.wrong}</p> : null}
             {wont}
-            <Ask label="Say what you want" hint='Promo for Reels, 15 seconds. Start with "Big sale today".' value={text} onChange={setText} ready={PROMPTS} onReady={use} read={read}>
+            <Ask label="Say what you want" hint='Promo for Reels, 15 seconds. Start with "Big sale today".' value={text} onChange={setText} ready={PROMPTS} onReady={(t) => void use(t)} read={read}>
               {text.trim() && text !== used.current ? <div className="do"><Button onClick={() => use(text)}>Use this prompt</Button></div> : null}
             </Ask>
             <Setup wants={wants} set={f.set} hears={hears} />
@@ -120,7 +133,7 @@ export default function AutoEdit() {
             {done.film.left ? <p>{done.film.left === 1 ? "One clip isn't" : `${done.film.left} clips aren't`} in it: nearly the same as another, too short, or there was no room left.</p> : null}
             {done.film.quiet ? <p>{hears || done.film.wants.say ? "Nobody was heard, so there are no captions." : "Captions need a voice-over here: type one and make the film again."}</p> : null}
             {done.film.notes.map((n) => <p key={n} className="ae-wrong">{n}</p>)}
-            <div className="do"><Button kind={f.changed ? "quiet" : "primary"} disabled={saving} onClick={() => void save(done.film)}><Download size={18} aria-hidden="true" /> {saving ? "Saving" : "Save"}</Button><Button onClick={() => void f.again({ ...wants, seed: wants.seed + 1 })}><Shuffle size={18} aria-hidden="true" /> Another version</Button>{f.before ? <Button kind="ghost" onClick={f.back}><Undo2 size={18} aria-hidden="true" /> The one before</Button> : null}<Button kind="ghost" onClick={f.pick}>Clips and style</Button></div>
+            <div className="do"><Button kind={f.changed ? "quiet" : "primary"} disabled={saving} onClick={() => void save(done.film)}><Download size={18} aria-hidden="true" /> {saving ? "Saving" : "Save"}</Button><Button disabled={f.changed} onClick={() => void f.again({ ...wants, seed: wants.seed + 1 })}><Shuffle size={18} aria-hidden="true" /> Another version</Button>{f.before ? <Button kind="ghost" onClick={f.back}><Undo2 size={18} aria-hidden="true" /> The one before</Button> : null}<Button kind="ghost" onClick={f.pick}>Clips and style</Button></div>
             <Ask label="Change something" hint="Another moment for shot 3" value={fix} onChange={setFix} ready={FIXES} onReady={(t) => { setFix(t); setFixed(null); }} read={fixed} error={f.wrong}>
               <div className="do"><Button onClick={mend}>Change it</Button></div>
             </Ask>

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { captionLines, follow, reword, type Word } from "../src/edit/words.ts";
+import { captionLines, follow, moreToHear, onlyNew, reword, type Word } from "../src/edit/words.ts";
 
 const words: Word[] = "We made this by hand. Come and see us".split(" ").map((text, i) => ({ at: 1 + i * 0.4, to: 1.3 + i * 0.4, text })), say = (w: Word[]) => w.map((x) => x.text).join(" ");
 
@@ -24,4 +24,13 @@ test("the words go with their clip when shots change places, are cut or are take
   assert.ok(Math.abs(turned.at(-1)!.at - (words[3].at + 3)) < 1e-6);
   assert.equal(say(follow(words, was, { fps: 30, shots: [shot(1, 2, 0, 75)] })), say(words.slice(0, 4)));
   assert.equal(say(follow(words, was, { fps: 30, shots: [shot(3, 0, 0, 75, { item: 1, from: 2 })] })), say(words.slice(0, 4)), "over the voice of another clip");
+});
+
+test("a new cut: only what was not heard before is listened to, and captions put right stay", () => {
+  const shot = (item: number, from: number, start: number, frames: number) => ({ item, from, start, frames }), cut = (...shots: ReturnType<typeof shot>[]) => ({ fps: 30, shots });
+  const was = cut(shot(1, 2, 0, 60), shot(2, 0, 60, 60)), less = cut(shot(2, 0, 0, 60)), more = cut(shot(2, 0, 0, 60), shot(1, 2, 60, 120));
+  assert.equal(moreToHear(was, less), false); assert.equal(moreToHear(was, more), true); assert.equal(moreToHear(was, was), false);
+  const mine: Word[] = [{ at: 0.5, to: 1, text: "Harbor" }], heard: Word[] = [{ at: 2.5, to: 3, text: "Harbour" }, { at: 5, to: 5.4, text: "boats" }];
+  const all = [...follow(mine, was, more), ...onlyNew(heard, was, more)];
+  assert.deepEqual(all.map((w) => [w.text, +w.at.toFixed(2)]), [["Harbor", 2.5], ["boats", 5]], "the corrected word once, not heard again beside it");
 });

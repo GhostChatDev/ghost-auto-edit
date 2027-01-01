@@ -43,6 +43,7 @@ export async function openPage(file, { told = () => {}, signal } = {}) {
     child.kill('SIGKILL'); end('The work was stopped.');
     for (let i = 0; i < 20; i++) try { rmSync(profile, { recursive: true, force: true }); break; } catch { await new Promise((r) => setTimeout(r, 100)); }
   };
+  if (signal?.aborted) { await close(); throw new Error('The work was stopped.'); }
   signal?.addEventListener('abort', close, { once: true });
   try {
     const { targetId } = await ask('Target.createTarget', { url: 'about:blank' }), { sessionId } = await ask('Target.attachToTarget', { targetId, flatten: true }), page = (m, p) => ask(m, p, sessionId);

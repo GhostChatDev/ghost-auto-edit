@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { times, type Look } from "../src/edit/measure.ts";
-import { makePlan, withoutTwins, type Item, type Plan } from "../src/edit/plan.ts";
+import { inOrder, makePlan, withoutTwins, type Item, type Plan } from "../src/edit/plan.ts";
 import { camera, crop, even, lines, SIZES } from "../src/edit/frame.ts";
 import { RATE, secondsOf, song } from "../src/edit/song.ts";
 
@@ -104,4 +104,14 @@ test("few clips: a short lively film instead of a long one that drags, unless a 
   assert.ok(of({}).seconds >= 7.4 && pace(of({})) <= 2.6, `${of({}).seconds} s, ${pace(of({}))} s a shot`);
   assert.ok(pace(of({ pace: -1 })) > pace(of({})));
   for (const c of [few, [video(1, 3)], [photo(3)]]) assert.ok(makePlan(c, { style: "promo", least: 9 })!.seconds >= 9, "the voice is not cut off");
+});
+
+test("in the person's order: always, also with more clips than shots, a black one, or short ones", () => {
+  const black: Item = { id: 99, kind: "video", seconds: 8, looks: times(8).map((t) => ({ at: t, sharp: 0, light: 0, move: 0, across: 0.5, down: 0.5 })) };
+  const sets: Item[][] = [Array.from({ length: 13 }, (_, i) => video(i + 1, 5)), Array.from({ length: 20 }, (_, i) => video(i + 1, 5, () => (i % 3) / 3)), Array.from({ length: 8 }, (_, i) => video(i + 1, 6)), [video(1, 6), video(2, 6), black, video(4, 6), video(5, 6)], [video(1, 1.5), video(2, 9), photo(3), video(4, 2)]];
+  for (const items of sets) for (const style of ["promo", "travel", "family", "product", "music"] as const) for (const seconds of [15, 30, 60]) {
+    const p = makePlan(items, { style, seconds, inTurn: true })!;
+    assert.ok(p, `${style} ${seconds}`); assert.ok(inOrder(p, items.map((i) => i.id)), `${style} ${seconds}: ${p.shots.map((s) => s.item)}`);
+    p.shots.forEach((x, n) => { assert.equal(x.start, n ? p.shots[n - 1].start + p.shots[n - 1].frames : 0); for (const y of p.shots.slice(0, n)) if (y.item === x.item && items.find((i) => i.id === x.item)!.kind === "video") assert.ok(x.from >= y.from + y.frames / p.fps - 0.01, "a moment shown twice, or back in time"); });
+  }
 });

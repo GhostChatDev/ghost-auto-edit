@@ -28,8 +28,15 @@ export function reword(words: Word[], line: Line, text: string): Word[] {
 
 // The words go with their clips when the shots are changed: each is found again where its moment of the clip is heard now.
 type Cut = { fps: number; shots: { item: number; from: number; start: number; frames: number; voice?: { item: number; from: number } }[] };
+const heard = (p: Cut) => p.shots.map((s) => ({ ...(s.voice ?? { item: s.item, from: s.from }), at: s.start / p.fps, long: s.frames / p.fps }));
 export function follow(words: Word[], was: Cut, now: Cut): Word[] {
-  const heard = (p: Cut) => p.shots.map((s) => ({ ...(s.voice ?? { item: s.item, from: s.from }), at: s.start / p.fps, long: s.frames / p.fps })), old = heard(was);
+  const old = heard(was);
   const placed = words.flatMap((w) => { const mid = (w.at + w.to) / 2, s = old.find((x) => mid >= x.at && mid < x.at + x.long); return s ? [{ w, item: s.item, t: s.from + w.at - s.at }] : []; });
   return heard(now).flatMap((s) => placed.filter((p) => { const mid = p.t + (p.w.to - p.w.at) / 2; return p.item === s.item && mid >= s.from && mid < s.from + s.long; }).map((p) => { const at = Math.max(s.at, s.at + p.t - s.from); return { at, to: at + p.w.to - p.w.at, text: p.w.text }; })).sort((a, b) => a.at - b.at);
 }
+
+// Is there anything in the new cut that the old one did not let hear? And of the words heard now, those from such places.
+const place = (p: Cut, t: number) => { const s = heard(p).find((x) => t >= x.at && t < x.at + x.long); return s && { item: s.item, t: s.from + t - s.at }; };
+const known = (was: Cut, at: { item: number; t: number }) => heard(was).some((s) => s.item === at.item && at.t >= s.from - 0.05 && at.t <= s.from + s.long + 0.05);
+export const moreToHear = (was: Cut, now: Cut) => heard(now).some((s) => [0, 0.25, 0.5, 0.75, 1].some((x) => !known(was, { item: s.item, t: s.from + s.long * x })));
+export const onlyNew = (words: Word[], was: Cut, now: Cut) => words.filter((w) => { const at = place(now, (w.at + w.to) / 2); return at && !known(was, at); });

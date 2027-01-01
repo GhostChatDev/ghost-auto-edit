@@ -2,7 +2,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -31,13 +31,32 @@ test("what is wrong in the arguments is said in words, and nothing is made", asy
   assert.ok(!existsSync(out));
 });
 
+test("the person's own files are never written over, nor anything that was not made here", async () => {
+  const own = join(dir, "own"); mkdirSync(own);
+  const a = join(own, "a.mp4"), b = join(own, "b.jpg"); copyFileSync(CLIPS[0], a); copyFileSync(CLIPS[2], b); writeFileSync(join(own, "other.mp4"), "mine"); writeFileSync(join(own, "notes.txt"), "mine");
+  writeFileSync(join(own, "film.mp4"), "film"); writeFileSync(join(own, "film.film.json"), JSON.stringify({ made: "ghost-auto-edit", files: [a, b], wants: {}, plan: { shots: [] }, said: [] }));
+  const was = () => ["a.mp4", "b.jpg", "other.mp4", "notes.txt", "film.mp4"].map((f) => readFileSync(join(own, f)).toString("base64")), before = was();
+  for (const [tool, args] of [["make_film", { files: [a, b], out: a }], ["make_film", { files: [a, b], out: join(own, "other.mp4") }], ["change_film", { film: join(own, "film.mp4"), out: a, prompt: "Brighter" }], ["change_film", { film: join(own, "film.mp4"), out: join(own, "other.mp4"), prompt: "Brighter" }],
+    ["look_at_clips", { files: [a, b], sheet: b }], ["to_hyperframes", { film: join(own, "film.mp4"), folder: own }]] as const) { const r = await studio(tool, args); assert.equal(r.ok, false, tool); assert.match(r.text, /person's files|there already|not empty/, tool); }
+  assert.deepEqual(was(), before); assert.ok(!existsSync(join(own, "assets")));
+});
+
+test("every sentence and shape the skill teaches is understood", async () => {
+  const skill = readFileSync(join(HOME, "SKILL.md"), "utf8"), { ask, WANTS } = await import(pathToFileURL(join(HOME, "engine/brain.mjs")).href);
+  const line = skill.split("\n").find((l) => l.startsWith("`Use clip 3"))!, said = [...line.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+  assert.ok(said.length >= 6);
+  for (const s of said) { const a = ask(s); assert.deepEqual(a.unsure, [], s); assert.ok(a.did.length, s); }
+  for (const [, shape] of skill.split("where is it shown.")[1].split("3. ")[0].matchAll(/`(\w+)`/g)) assert.ok(["upright", "square", "wide"].includes(shape), shape);
+  assert.equal(WANTS.shape, "upright");
+});
+
 test("a prompt is read back before anything is made; what it can't do is said", async () => {
   const a = await studio("understand", { prompt: 'Promo, square. Start with "Big sale". Swap shots 1 and 2. Paint a dragon.' });
   assert.match(a.text, /Square/); assert.match(a.text, /Big sale/); assert.match(a.text, /NOT understood.*dragon/); assert.match(a.text, /"do":"swap","shot":1,"with":2/);
 });
 
 test("a film is made, one thing in it is changed exactly, and it goes to HyperFrames", { timeout: 300_000 }, async () => {
-  const film = join(dir, "a.mp4"), made = await studio("make_film", { files: CLIPS, out: film, prompt: 'Product video, square. Title "New cups".' });
+  const film = join(dir, "a.mp4"), made = await studio("make_film", { files: CLIPS, out: film, prompt: 'Product video, square. Title "New cups".', said: [{ at: 1, to: 1.5, text: "Hello" }, { at: 1.5, to: 2, text: "there" }] });
   assert.ok(made.ok, made.text);
   const was = JSON.parse(readFileSync(film.replace(".mp4", ".film.json"), "utf8"));
   assert.equal(was.width, 1080); assert.equal(was.height, 1080); assert.equal(was.wants.words, "New cups");
@@ -45,6 +64,7 @@ test("a film is made, one thing in it is changed exactly, and it goes to HyperFr
   assert.ok(mended.ok, mended.text);
   const now = JSON.parse(readFileSync(join(dir, "b.film.json"), "utf8"));
   assert.equal(now.plan.shots[1].item, 1); assert.equal(now.plan.shots[1].from, 1); assert.equal(now.wants.colour, -1);
+  assert.deepEqual(was.said.map((w: { text: string }) => w.text), ["Hello", "there"]); assert.equal(now.said[0]?.text, "Hello", "given captions stay with their shot"); assert.equal(now.wants.captions, true);
   was.plan.shots.forEach((s: object, i: number) => { if (i !== 1) assert.deepEqual(now.plan.shots[i], s, `shot ${i + 1} stays`); });
   const project = join(dir, "hyper"), hf = await studio("to_hyperframes", { film, folder: project });
   assert.ok(hf.ok, hf.text);

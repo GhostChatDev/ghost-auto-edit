@@ -84,6 +84,21 @@ function moment(item: Item, seconds: number, used: Used, seed: number, calm: boo
   return best;
 }
 
+// The moments of one clip that follow each other go forward in time. Shots of other lengths move a little for it; where that would show black they stay.
+function forward(out: (Moment & { item: Item })[], long: number[]): void {
+  for (let a = 0, b = 1; a < out.length; a = b++) {
+    const { item } = out[a];
+    while (b < out.length && out[b].item === item) b++;
+    const run = out.slice(a, b), from = run.map((m) => m.from).sort((x, y) => x - y), end = item.seconds - edgeOf(item.seconds);
+    if (item.kind === "photo" || run.every((m, i) => m.from === from[i])) continue;
+    const after = (i: number) => long.slice(a + i, b).reduce((x, y) => x + y + GAP, -GAP); // what this shot and the rest of the run need
+    for (let i = 0; i < run.length; i++) from[i] = Math.min(i ? Math.max(from[i], from[i - 1] + long[a + i - 1] + GAP) : from[i], end - after(i));
+    const seen = from.map((f, i) => item.looks.filter((l) => l.at >= f && l.at <= f + long[a + i]));
+    if (from[0] < edgeOf(item.seconds) - 1e-6 || seen.some((ls) => !ls.length || ls.some(black))) continue;
+    seen.forEach((ls, i) => { out[a + i] = { ...run[i], from: from[i], across: mean(ls.map((l) => l.across)), down: mean(ls.map((l) => l.down)) }; });
+  }
+}
+
 // Fills one way of cutting, or says it can't. The opening and the ending are chosen first, so they get the best; then
 // every clip comes once before any comes twice (after that a good moment beats a fair turn), and never the same one twice running (when there is another).
 // inTurn: the clips come in the order they were given, and so do the moments of one clip.
@@ -101,12 +116,20 @@ function fill(items: Item[], beats: number[], beat: number, seed: number, inTurn
     const u = used.get(all[0].item.id)!;
     u.times++; u.spans.push([all[0].from, all[0].from + seconds]);
   }
-  if (inTurn) for (let n = 1; n < out.length; n++) for (let m = n; m && out[m].item === out[m - 1].item && out[m].from < out[m - 1].from && beats[m] === beats[m - 1]; m--) [out[m], out[m - 1]] = [out[m - 1], out[m]];
+  if (inTurn) forward(out, beats.map((b) => b * beat));
   return out;
 }
 
 // The best moment of a clip that the film doesn't show yet, for one shot that is changed by hand.
 export const bestMoment = (item: Item, seconds: number, taken: Span[], seed: number) => moment(item, seconds, { times: item.kind === "photo" ? 0 : taken.length, spans: taken }, seed, false);
+
+// In the person's order: with more clips than shots the best ones, still in that order; a clip with nothing to show for so long stays out.
+function best(items: Item[], most: number, seconds: number): Item[] {
+  const can = items.flatMap((i) => { const m = moment(i, seconds, { times: 0, spans: [] }, 1, false); return m ? [{ i, worth: m.worth }] : []; });
+  return [...can].sort((a, b) => b.worth - a.worth).slice(0, most).map((x) => x.i).sort((a, b) => items.indexOf(a) - items.indexOf(b));
+}
+// Are the clips one after the other as they were picked?
+export const inOrder = (p: Plan, ids: number[]) => p.shots.every((s, n) => !n || ids.indexOf(s.item) >= ids.indexOf(p.shots[n - 1].item));
 
 export type Ask = { style: StyleId; seconds?: number; fps?: number; seed?: number; inTurn?: boolean; pace?: -1 | 0 | 1; least?: number };
 
@@ -121,7 +144,7 @@ export function makePlan(items: Item[], o: Ask): Plan | null {
   const tries = [...(o.pace === -1 ? [] : [{ slow: lively, from: Math.max(7.5, least) }]), { slow: Infinity, from: least }, ...(least ? [{ slow: 5, from: least, twice: true }, { slow: Infinity, from: 0 }] : [])] as { slow: number; from: number; twice?: boolean }[];
   for (const { slow, from, twice } of tries) for (const long of twice ? [...LONG].reverse() : LONG) if (long <= longest && long >= from) for (const beats of waysOf(ways, (block * long) / 15, keep.length)) {
     if (long / beats.length > slow) continue;
-    const got = fill(keep, beats, beat, seed, o.inTurn && keep.length <= beats.length, twice);
+    const some = o.inTurn ? best(keep, beats.length, beat * Math.min(...beats)) : keep, got = some.length ? fill(some, beats, beat, seed, o.inTurn, twice) : null;
     if (!got) continue;
     const frame = (b: number) => Math.round(b * beat * fps), frames = frame((block * long) / 15);
     let at = 0;
@@ -132,7 +155,7 @@ export function makePlan(items: Item[], o: Ask): Plan | null {
     });
     return { fps, bpm, frames, seconds: frames / fps, shots };
   }
-  return null;
+  return o.inTurn ? makePlan(items, { ...o, inTurn: false }) : null; // a film in another order is better than none; make.ts says so
 }
 
 const CLOSER = 1.14, BREATH = 0.1, LONGEST = 7, OVER = 2.4; // zoom of every second shot; seconds

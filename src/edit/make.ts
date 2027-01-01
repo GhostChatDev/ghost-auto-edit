@@ -1,25 +1,26 @@
 // Makes the film on the device: picture by picture on a canvas, into the phone's own encoder, into an MP4. How long a
 // picture takes to draw doesn't matter: a slow phone takes longer and the film is the same.
 import { AudioBufferSink, AudioBufferSource, BlobSource, BufferTarget, CanvasSource, ALL_FORMATS, Input, Mp4OutputFormat, Output, Quality, canEncodeVideo, getFirstEncodableAudioCodec, type AudioCodec } from "mediabunny";
-import { change, exact, type Change, type Exact } from "./change.ts";
+import { change, changeAll, exact, type Change, type Exact } from "./change.ts";
 import { camera, crop, SIZES, type Shape } from "./frame.ts";
 import type { Two } from "./mix.ts";
 import { listen, measure, paper, pictures, type Clip } from "./open.ts";
 import { big, caption, fontsOf, grade, join } from "./paint.ts";
 import { people, type Finder } from "./people.ts";
-import { makePlan, type Item, type Plan, type Shot } from "./plan.ts";
+import { inOrder, makePlan, type Item, type Plan, type Shot } from "./plan.ts";
 import { RATE } from "./song.ts";
 import { LENGTHS, STYLES } from "./styles.ts";
 import { clipSound, endAt, track, VOICE_AT, type Voice } from "./track.ts";
 import type { Speaker, Wants } from "./wants.ts";
-import { captionLines, lineAt, type Word } from "./words.ts";
+import { captionLines, follow, lineAt, moreToHear, onlyNew, type Word } from "./words.ts";
 
 export type Step = "look" | "music" | "film" | "check";
 export type Wish = {
   clips: Clip[]; wants: Wants; canvas: HTMLCanvasElement; onStep: (s: Step, part: number) => void; signal: AbortSignal;
-  out?: number[]; changes?: Change[]; // clips to leave out and exact changes, counted from 1 as they were picked
+  asked?: Change[]; changes?: Change[]; // exact changes, clips and shots counted from 1. asked: by the numbers of the film as it is seen; changes: one after the other
   shots?: Exact[]; // every shot said exactly
   plan?: Plan; said?: Word[]; // a cut list and captions that are there already: a changed film
+  keep?: { words: Word[]; plan: Plan }; // what was heard in an earlier cut, perhaps put right by hand: it goes with its clips into this one
   speak?: (text: string, who: Speaker) => Promise<Voice>; find?: Finder; hearWords?: (sound: Float32Array, o: { signal?: AbortSignal; onPart?: (part: number) => void }) => Promise<Word[]>;
 };
 // notes: changes that could not be made, in words. said: the captions. quiet: captions were wanted and nobody was heard. left: clips that aren't in it.
@@ -99,21 +100,26 @@ export async function make(o: Wish): Promise<Film> {
     await Promise.all([...new Set([wants.style, "product", "talk"] as const)].flatMap(fontsOf).map((f) => document.fonts.load(f, `A${wants.words}${wants.end}`).catch(() => [])));
     const items = await study(clips, { ...o, talk: wants.style === "talk", onPart: (p) => onStep("look", p) });
     if (o.shots && !o.plan) { const p = exact(o.shots, items, { bpm: STYLES[wants.style].bpm, seed: wants.seed }); if (typeof p === "string") throw new Trouble(p); return p; }
-    return o.plan ?? makePlan(items.filter((_, n) => !o.out?.includes(n + 1)), { style: wants.style, seconds, seed: wants.seed, inTurn: wants.inTurn, pace: wants.pace, least: voice && voice.seconds + VOICE_AT + 0.5 });
+    return o.plan ?? makePlan(items.filter((_, n) => !wants.out.includes(n + 1)), { style: wants.style, seconds, seed: wants.seed, inTurn: wants.inTurn, pace: wants.pace, least: voice && voice.seconds + VOICE_AT + 0.5 });
   });
-  for (const c of plan ? o.changes ?? [] : []) { const next: Plan | string = change(plan!, clips.map((x) => x.item!), c, wants.seed); if (typeof next === "string") notes.push(next); else plan = next; }
-  if (!plan) throw new Trouble("There isn't enough to make a film. Add a few more photos, or clips longer than one second.");
+  if (!plan) throw new Trouble(wants.out.length ? "There isn't enough to make a film without the clips that stay out. Say “use all my clips”, or add a few more." : "There isn't enough to make a film. Add a few more photos, or clips longer than one second.");
+  const items = clips.map((x) => x.item!), rims: Change[] = o.plan || o.shots ? [] : [...(wants.open ? [{ do: "open" as const, clip: wants.open }] : []), ...(wants.close ? [{ do: "close" as const, clip: wants.close }] : [])];
+  if (!o.plan && !o.shots && wants.inTurn && wants.style !== "talk" && !inOrder(plan, items.map((i) => i.id))) notes.push("The clips couldn't all stay in your order: some are too short for it.");
+  const all = changeAll(plan, items, [...rims, ...(o.asked ?? []).filter((c) => !rims.some((e) => e.do === c.do))], wants.seed);
+  plan = all.plan; notes.push(...all.notes);
+  for (const c of o.changes ?? []) { const next: Plan | string = change(plan!, items, c, wants.seed); if (typeof next === "string") notes.push(next); else plan = next; }
 
   if (voice && voice.seconds + VOICE_AT > plan.seconds + 0.05) notes.push("The voice-over is longer than the film, so its end is cut off. Write fewer words, or make the film longer.");
 
-  let said: Word[] = o.said ?? [], quiet = false;
+  const kept = voice ? undefined : o.keep, cut: Plan = plan;
+  let said: Word[] = o.said ?? (kept ? follow(kept.words, kept.plan, cut) : []), quiet = false;
   const tune = await timed("music", async () => {
     // Captions without a voice-over are for what is said in the clips: then that must be heard too, even if only music was asked for.
     const listen = wants.captions && !voice && Boolean(o.hearWords);
     let own = wants.sound === "music" && wants.style !== "talk" && !listen ? undefined : await clipSound(plan, clips, stop);
-    if (wants.captions && !o.said) {
+    if (wants.captions && !o.said && (!kept || (o.hearWords && moreToHear(kept.plan, cut)))) {
       if (voice) said = voice.words.map((x) => ({ ...x, at: x.at + VOICE_AT, to: x.to + VOICE_AT }));
-      else if (own && o.hearWords) said = await o.hearWords(await mono16(own, plan.seconds), { signal, onPart: (p) => onStep("music", p * 0.8) });
+      else if (own && o.hearWords) { const heard = await o.hearWords(await mono16(own, cut.seconds), { signal, onPart: (p) => onStep("music", p * 0.8) }); said = kept ? [...said, ...onlyNew(heard, kept.plan, cut)].sort((a, b) => a.at - b.at) : heard; }
       signal.throwIfAborted();
       quiet = !said.length;
       if (listen && said.length && wants.style !== "talk") notes.push("Somebody speaks in your clips. The Talking style keeps every sentence whole and in order.");

@@ -15,7 +15,7 @@ import type { Word } from "#src/edit/words.ts";
 import { wav } from "#src/edit/music/sound.mjs";
 import { ALL_FORMATS, BlobSource, Input } from "mediabunny";
 
-type Ask = { wants: Wants; out?: number[]; changes?: Change[]; shots?: Exact[]; plan?: Plan; said?: Word[]; seen?: unknown[] };
+type Ask = { wants: Wants; asked?: Change[]; changes?: Change[]; keep?: { words: Word[]; plan: Plan }; shots?: Exact[]; plan?: Plan; said?: Word[]; seen?: unknown[] };
 const clips: Clip[] = [], stays = new AbortController().signal;
 let film: Film | null = null, bytes: Uint8Array | null = null;
 const tell = (text: string) => (window as unknown as { told?: (t: string) => void }).told?.(text);
