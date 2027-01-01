@@ -91,7 +91,7 @@ export default function AutoEdit() {
           <canvas ref={canvas} className={`ae-film is-${shape}`} hidden={!working || at.step === "look" || at.step === "music"} aria-hidden="true" />
           {working && (at.step === "look" || at.step === "music") ? <div className={`ae-film is-${shape} ae-wall`} aria-hidden="true">{clips.slice(0, 9).map((c) => <img key={c.id} src={c.thumb} alt="" />)}</div> : null}
           {at.kind === "done" ? <video className={`ae-film is-${shape}`} src={at.url} controls playsInline loop autoPlay /> : null}
-          {at.kind === "pick" ? (empty ? <Strip /> : <ul className="ae-grid">{clips.map((c) => <li key={c.id}><img src={c.thumb} alt={`${c.kind}: ${c.name}`} />{c.kind === "video" ? <span className="ae-long">{Math.max(1, Math.round(c.seconds))} s</span> : null}<button type="button" aria-label={`Take out ${c.name}`} onClick={() => drop(c)}><X size={18} aria-hidden="true" /></button></li>)}{opening ? <li className="ae-opening" role="status"><span>Opening {opening}</span></li> : null}</ul>) : null}
+          {at.kind === "pick" ? (empty ? <Strip /> : <ul className="ae-grid">{clips.map((c) => <li key={c.id}><img src={c.thumb} alt={`${c.kind}: ${c.name}`} />{c.kind === "video" ? <span className="ae-long">{Math.max(1, Math.round(c.seconds))} s</span> : null}<button type="button" aria-label={`Take out ${c.name}`} onClick={() => drop(c)}><X size={18} aria-hidden="true" /></button></li>)}{opening ? <li className="ae-opening"><span role="status">Opening {opening}</span></li> : null}</ul>) : null}
         </section>
 
         <section className="ae-side">
