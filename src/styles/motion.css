@@ -1,0 +1,52 @@
+/* Movement (MOTION.md). Speeds, distances and curves come from the style: --fast --calm --enter --rise --ease --spring.
+   base.css turns all of it off for people who ask for less motion; everything is readable without it. */
+
+/* Arrives when the page opens. Give children --i (0, 1, 2...) to arrive one after another. */
+.enter { animation: arrive var(--enter) var(--ease) both; animation-delay: calc(var(--i, 0) * 70ms); }
+@keyframes arrive { from { opacity: 0; transform: translateY(var(--rise)); } }
+
+/* <Reveal>: arrives when it is scrolled to. "wait" is only set by the script, so without it nothing is hidden. */
+[data-reveal] { transition: opacity var(--enter) var(--ease), transform var(--enter) var(--ease), clip-path var(--enter) var(--ease); transition-delay: calc(var(--i, 0) * 70ms); }
+[data-reveal="wait"] { opacity: 0; transform: translateY(var(--rise)); }
+[data-reveal="wait"][data-how="wipe"] { opacity: 1; transform: none; clip-path: inset(0 100% 0 0); }
+[data-reveal="wait"][data-how="grow"] { transform: scale(0.92); }
+@media (prefers-reduced-motion: reduce) { [data-reveal="wait"] { opacity: 1; transform: none; clip-path: none; } }
+
+/* A small celebration: a tick, a badge, a new number. */
+.pop { animation: pop var(--calm) var(--spring) both; }
+@keyframes pop { from { transform: scale(0.6); } }
+.shake { animation: shake 320ms linear; }
+@keyframes shake { 25% { transform: translateX(-6px); } 50% { transform: translateX(5px); } 75% { transform: translateX(-3px); } }
+
+/* The shape of what is loading. */
+.skeleton { display: block; border-radius: var(--radius-sm); background: linear-gradient(100deg, var(--surface-raised) 40%, var(--surface) 50%, var(--surface-raised) 60%) 0 / 300% 100%; animation: shimmer 1.6s linear infinite; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+
+/* <Marquee>: a row that keeps moving; it stops under a finger, a pointer or focus. */
+.marquee { overflow: hidden; }
+.marquee-track { display: flex; width: max-content; animation: slide-by var(--marquee, 30s) linear infinite; }
+.marquee-track > div { display: flex; flex: none; align-items: center; gap: var(--space-xl); padding-right: var(--space-xl); }
+.marquee:hover .marquee-track, .marquee:focus-within .marquee-track { animation-play-state: paused; }
+@keyframes slide-by { to { transform: translateX(-50%); } }
+
+/* <DrawTick> */
+.draw-tick path { stroke-dasharray: 1; animation: draw var(--enter) var(--ease) both; }
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+
+/* A picture that drifts slower than the page, where the browser can do it without a script. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .drift { animation: drift linear both; animation-timeline: view(); }
+    @keyframes drift { from { transform: translateY(-5%) scale(1.1); } to { transform: translateY(5%) scale(1.1); } }
+    .read-bar { animation: read-bar linear both; animation-timeline: scroll(root); }
+    @keyframes read-bar { from { transform: scaleX(0); } }
+  }
+}
+.read-bar { position: fixed; inset: 0 0 auto; height: 4px; z-index: 30; background: var(--accent); transform-origin: left; transform: scaleX(0); }
+
+.tilt { transition: transform var(--calm) var(--ease); transform-style: preserve-3d; }
+.burst { position: fixed; z-index: 70; pointer-events: none; width: 10px; height: 10px; }
+
+/* Changing screens (changeScreen in src/motion) */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--calm); }
+@media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }

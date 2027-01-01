@@ -1,0 +1,36 @@
+{
+  "currency": "eur",
+  "ship": [],
+  "things": [
+    {
+      "id": "slow-lamp",
+      "name": "Slow Lamp",
+      "cents": 8900
+    },
+    {
+      "id": "harbour-cup",
+      "name": "Harbour Cup",
+      "cents": 2200
+    },
+    {
+      "id": "field-vase",
+      "name": "Field Vase",
+      "cents": 4600
+    },
+    {
+      "id": "supper-plate",
+      "name": "Supper Plate",
+      "cents": 2800
+    },
+    {
+      "id": "ridge-print",
+      "name": "Ridge Print",
+      "cents": 3500
+    },
+    {
+      "id": "open-book",
+      "name": "House Notebook",
+      "cents": 1600
+    }
+  ]
+}

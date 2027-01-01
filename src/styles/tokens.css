@@ -1,0 +1,74 @@
+/* Design tokens: every colour, size and timing the app uses. Change the look here, nowhere else (DESIGN.md).
+   The theme is on <html data-theme="light|dark">, so it covers the whole page, every sheet and toast.
+   Colours, fonts and corners come from your style: the block below is written by `npm run pick`. */
+:root {
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --tap: 44px; /* the smallest thing a finger presses */
+
+  /* How fast and how far things move is part of the style too: see the block below. */
+}
+
+/* @style:begin (written by `npm run pick`; change the style there or in src/catalog/styles.ts) */
+/* Style: Midnight Neon (neon). Dark first, electric violet and cyan glow. Night-time energy. */
+:root {
+  --font-body: 'Space Grotesk', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Space Grotesk', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --display-weight: 700;
+  --display-case: none;
+  --display-spacing: -0.01em;
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --border-w: 1px;
+  --fast: 100ms;
+  --calm: 180ms;
+  --enter: 360ms;
+  --rise: 14px;
+  --ease: cubic-bezier(0.1, 0.9, 0.2, 1);
+  --spring: cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg: #F4F2FF;
+  --surface: #FFFFFF;
+  --surface-raised: #ECE8FF;
+  --ink: #16112E;
+  --muted: #5E5880;
+  --border: #DCD5FA;
+  --primary: #6D28D9;
+  --primary-text: #5B21B6;
+  --on-primary: #FFFFFF;
+  --accent: #0891B2;
+  --on-accent: #111111;
+  --accent-soft: #CFFAFE;
+  --sage: #E9D5FF;
+  --danger: #BE123C;
+  --focus: #5B21B6;
+  --shadow: 0 0 0 1px #6D28D922, 0 10px 30px #6D28D92e;
+  --btn-shadow: none;
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0A0718;
+  --surface: #141029;
+  --surface-raised: #1D1738;
+  --ink: #F2EEFF;
+  --muted: #ABA3CF;
+  --border: #2E2654;
+  --primary: #7C3AED;
+  --primary-text: #C4B5FD;
+  --on-primary: #FFFFFF;
+  --accent: #22D3EE;
+  --on-accent: #111111;
+  --accent-soft: #083344;
+  --sage: #2E1065;
+  --danger: #FB7185;
+  --focus: #C4B5FD;
+  --shadow: 0 0 0 1px #7C3AED55, 0 0 32px #7C3AED4d;
+  --btn-shadow: none;
+}
+/* @style:end */

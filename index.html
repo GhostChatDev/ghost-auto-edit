@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#F4F2FF" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0A0718" media="(prefers-color-scheme: dark)" />
+    <meta name="description" content="One thing at a time, for a set time." />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <title>Ghost Auto Edit</title>
+    <!-- The saved theme (and a style tried in the kit) is set before the page paints, so it never flashes the wrong colours. -->
+    <script>
+      try {
+        var t = localStorage.getItem("app:theme");
+        if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.dataset.theme = t;
+        // A style you're trying in the kit (/#/kit), painted before the page shows.
+        var p = JSON.parse(localStorage.getItem("app:style-preview") || "null");
+        if (p && p.css) {
+          var s = document.createElement("style");
+          s.id = "style-preview";
+          s.textContent = p.css;
+          document.head.appendChild(s);
+          document.documentElement.dataset.style = p.id;
+        }
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

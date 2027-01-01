@@ -1,0 +1,10 @@
+.admin main { width: 100%; max-width: 760px; margin: 0 auto; padding: var(--space-md); display: grid; gap: var(--space-md); align-content: start; box-sizing: border-box; }
+.admin-pane:not([hidden]) { display: grid; gap: var(--space-md); }
+.admin a:not(.btn):not(.wordmark) { color: var(--primary-text); text-underline-offset: 3px; }
+.admin-bar { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: center; }
+.admin fieldset { margin: 0; min-width: 0; }
+.admin fieldset.admin-form { border: 0; padding: 0; }
+.admin ul.rows { display: grid; gap: var(--space-md); }
+.admin ul.rows > .row { gap: var(--space-md); }
+.admin-words { white-space: pre-wrap; }
+.admin-look { width: 100%; height: 70vh; border: var(--border-w) solid var(--border); border-radius: var(--radius-md); background: var(--bg); }

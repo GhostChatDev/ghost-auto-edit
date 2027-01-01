@@ -1,0 +1,61 @@
+{
+  "name": "ghost-app-kit",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && node --experimental-strip-types --no-warnings scripts/after-build.ts",
+    "preview": "vite preview",
+    "test": "node --experimental-strip-types --no-warnings --test tests/*.test.ts",
+    "pick": "node --experimental-strip-types --no-warnings scripts/pick.ts",
+    "ideas": "node --experimental-strip-types --no-warnings scripts/ideas.ts",
+    "styles": "node --experimental-strip-types --no-warnings scripts/styles-md.ts",
+    "new": "node --experimental-strip-types --no-warnings scripts/new.ts",
+    "icons": "node --experimental-strip-types --no-warnings scripts/icons.ts",
+    "check": "node --experimental-strip-types --no-warnings scripts/check.ts",
+    "shots": "node --experimental-strip-types --no-warnings scripts/shots.ts",
+    "doctor": "node --experimental-strip-types --no-warnings scripts/doctor.ts",
+    "online": "node --experimental-strip-types --no-warnings scripts/online.ts",
+    "phone": "node --experimental-strip-types --no-warnings scripts/phone.ts",
+    "pay": "node --experimental-strip-types --no-warnings scripts/pay.ts",
+    "templates": "node --experimental-strip-types --no-warnings scripts/templates-md.ts"
+  },
+  "dependencies": {
+    "@fontsource/archivo-black": "^5.3.1",
+    "@fontsource/baloo-2": "^5.3.1",
+    "@fontsource/dm-sans": "^5.1.0",
+    "@fontsource/fraunces": "^5.3.1",
+    "@fontsource/ibm-plex-sans": "^5.3.1",
+    "@fontsource/inter": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/manrope": "^5.1.0",
+    "@fontsource/nunito": "^5.3.1",
+    "@fontsource/playfair-display": "^5.3.1",
+    "@fontsource/plus-jakarta-sans": "^5.3.1",
+    "@fontsource/space-grotesk": "^5.3.1",
+    "@supabase/supabase-js": "^2.121.0",
+    "lucide-react": "^0.468.0",
+    "mediabunny": "^1.66.8",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "axe-core": "^4.14.1",
+    "playwright": "^1.63.0",
+    "sharp": "^0.35.6",
+    "typescript": "~5.7.2",
+    "vite": "^6.1.0"
+  },
+  "imports": {
+    "#src/*": "./src/*"
+  },
+  "engines": {
+    "node": ">=22.12"
+  }
+}

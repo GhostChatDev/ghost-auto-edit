@@ -1,0 +1,3 @@
+# Visitors pay without an account, so this function checks requests itself (supabase/functions/pay/pay.ts).
+[functions.pay]
+verify_jwt = false
