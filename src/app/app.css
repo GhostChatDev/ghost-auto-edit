@@ -56,7 +56,7 @@
 .ae-styles button[aria-pressed="true"] { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
 .ae-styles strong { font-size: 18px; line-height: 1.2; }
 .ae-styles small { color: var(--muted); font-size: 13px; line-height: 1.35; }
-.ae-part { display: grid; gap: 6px; }
+.ae-part { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .ae-part > .ae-pick { justify-self: start; }
 .ae-song { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ae-song strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -65,7 +65,7 @@ test("a single sound is where it was put, and the music steps back for one that 
   assert.ok(high(4) < high(1) * 0.6, `${high(4)} ${high(1)}`);
 });
 test("an own song in the app", { timeout: 280_000 }, async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "song-")), song = join(dir, "my song.wav"), none = join(dir, "silent.wav"), d = drums(104, 24);
+  const dir = mkdtempSync(join(tmpdir(), "song-")), song = join(dir, "my song with a very long name that a phone can not show in one line.wav"), none = join(dir, "silent.wav"), d = drums(104, 24);
   writeFileSync(song, wav({ L: d.L as Float64Array, R: d.R as Float64Array })); writeFileSync(none, wav({ L: new Float64Array(RATE), R: new Float64Array(RATE) }));
   try { await site(t, async (p) => {
     const btn = (name: string) => p.getByRole("button", { name, exact: true }), ready = () => p.getByRole("heading", { name: "Your film is ready" }).waitFor({ timeout: 100_000 }), pick = (f: string) => p.locator(".ae-setup input[type=file]").setInputFiles(f);
@@ -73,7 +73,8 @@ test("an own song in the app", { timeout: 280_000 }, async (t) => {
     const group = p.locator("summary", { hasText: "Music and sound" });
     await t.test("a file without a sound is said, a song is taken and shown", async () => {
       await group.click(); await pick(none); await p.getByText("Nothing can be heard in this file.").waitFor(); await pick(clip("turned.jpg")); await p.getByText("This file can't be read as sound.").waitFor();
-      await pick(song); await p.getByText("my song.wav").waitFor(); assert.match((await group.textContent())!, /My own song/);
+      await pick(song); await p.getByText("my song with").waitFor(); assert.match((await group.textContent())!, /My own song/);
+      await p.setViewportSize({ width: 320, height: 700 }); assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), 320); await p.setViewportSize({ width: 390, height: 844 });
     });
     await t.test("the film is cut to its beat", async () => {
       await btn("Make my film").click(); await ready(); const long = Number(/([\d.]+) s/.exec((await p.locator(".ae-result dl").textContent())!)![1]), bars = long / (240 / 104);
@@ -81,7 +82,7 @@ test("an own song in the app", { timeout: 280_000 }, async (t) => {
     });
     await t.test("another song is another part of it, and taking it out brings ours back", async () => {
       await p.getByLabel("Change something").fill("Another song"); await btn("Change it").click(); await p.getByText("This is another part of your own song.").waitFor({ timeout: 100_000 });
-      await btn("Back to the style").click(); await group.click(); await btn("Take out my song.wav").click(); await p.getByText("Use my own song").waitFor(); await btn("Make my film").click(); await ready();
+      await btn("Back to the style").click(); await group.click(); await p.getByRole("button", { name: /^Take out my song/ }).click(); await p.getByText("Use my own song").waitFor(); await btn("Make my film").click(); await ready();
       const long = Number(/([\d.]+) s/.exec((await p.locator(".ae-result dl").textContent())!)![1]); assert.ok([7.5, 15].includes(long), `${long} s`);
     });
   }); } finally { rmSync(dir, { recursive: true, force: true }); }
