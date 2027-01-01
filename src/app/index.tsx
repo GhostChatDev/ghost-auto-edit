@@ -143,7 +143,7 @@ export default function AutoEdit() {
         <section className="ae-side">
           {at.kind === "pick" && empty ? <>
             <h1 ref={head} tabIndex={-1}>Your clips in. A film out.</h1>
-            <p>Pick about five photos and videos. The app finds the best moments, cuts them on the beat and adds music.</p>
+            <p>Pick about five photos and videos, up to 20 minutes each. The app finds the best moments, cuts them on the beat and adds music.</p>
             <div className="do">{picker("Pick photos and videos", true)}<Button kind="ghost" onClick={() => void add(examples)}>Try with examples</Button></div>
             <p className="muted">They stay on this device. Nothing is uploaded.</p>
           </> : null}

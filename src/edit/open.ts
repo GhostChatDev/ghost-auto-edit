@@ -1,8 +1,8 @@
 // Opens the person's own files, on their device. Reading only: a file is never written, and never sent anywhere.
-import { ALL_FORMATS, AudioBufferSink, BlobSource, Input, VideoSampleSink, type InputAudioTrack, type InputVideoTrack, type VideoSample } from "mediabunny";
+import { ALL_FORMATS, AudioBufferSink, BlobSource, EncodedPacketSink, Input, VideoSampleSink, type InputAudioTrack, type InputVideoTrack, type VideoSample } from "mediabunny";
 import { crop } from "./frame.ts";
 import { loudness, speech } from "./hear.ts";
-import { grey, look, mark, score, times, tiny } from "./measure.ts";
+import { grey, look, mark, often, score, times, tiny } from "./measure.ts";
 import type { Item } from "./plan.ts";
 
 export type Pen = CanvasRenderingContext2D;
@@ -97,11 +97,12 @@ export async function* sounds(c: Clip, from: number, to: number): AsyncGenerator
   const first = Math.max(0, await c.track!.getFirstTimestamp());
   for await (const b of new AudioBufferSink(c.heard).buffers(from + first, to + first)) yield { buffer: b.buffer, at: b.timestamp - first };
 }
-const LISTEN = 600; // seconds of a clip that are searched for speech
-export async function listen(c: Clip, stop: () => boolean): Promise<void> {
+const LISTEN = 1800; // seconds of a clip that are searched for speech
+export async function listen(c: Clip, stop: () => boolean, onPart?: (part: number) => void): Promise<void> {
   if (!c.heard || !c.item || c.item.speech) return;
-  const levels: number[] = [];
-  for await (const b of sounds(c, 0, Math.min(LISTEN, c.seconds))) { if (stop()) return; loudness(b.buffer.getChannelData(0), b.buffer.sampleRate, Math.max(0, b.at), levels); }
+  const levels: number[] = [], long = Math.min(LISTEN, c.seconds);
+  let told = 0;
+  for await (const b of sounds(c, 0, long)) { if (stop()) return; loudness(b.buffer.getChannelData(0), b.buffer.sampleRate, Math.max(0, b.at), levels); if (b.at > told + 10) { told = b.at; onPart?.(told / long); } }
   c.item.speech = speech(Array.from(levels, (v) => v ?? 0)).map(([a, b]) => [a, Math.min(b, c.seconds)]);
 }
 
@@ -115,12 +116,22 @@ function small<T>(c: { width: number; height: number }, job: (pen: Pen, w: numbe
   return job(pen, w, h, () => { const rgba = pen.getImageData(0, 0, w, h).data; return { rgba, g: grey(rgba) }; });
 }
 
-// Once for each clip: another version doesn't look at everything again.
-export async function measure(c: Clip, stop: () => boolean): Promise<Item> {
+// In a long clip the looks go to pictures that stand for themselves (key pictures), up to half a gap away: others can only be
+// opened by opening all since the last of those, which takes a phone ten times as long.
+const KEYS_FROM = 60; // seconds
+async function atKeys(c: Clip, at: number[]): Promise<number[]> {
+  if (c.seconds <= KEYS_FROM) return at;
+  const sink = new EncodedPacketSink(c.track!), first = Math.max(0, await c.track!.getFirstTimestamp()), half = c.seconds / at.length / 2, out: number[] = [];
+  for (const t of at) { const k = await sink.getKeyPacket(t + first, { metadataOnly: true }), near = k ? k.timestamp - first + 1 / 15 : -1; out.push(near > 1 / 15 && t - near < half ? near : t); }
+  return out;
+}
+
+// Once for each clip: another version doesn't look at everything again. clips: how many there are.
+export async function measure(c: Clip, stop: () => boolean, clips = 1, onPart?: (part: number) => void): Promise<Item> {
   if (c.item) return c.item;
   const item: Item = { id: c.id, kind: c.kind, seconds: c.seconds, looks: [] };
   // Movement is measured between two pictures a fifteenth of a second apart, so a slow and a long clip are judged alike.
-  const at = times(c.seconds), pairs = at.flatMap((t) => [Math.max(0, t - 1 / 15), t]);
+  const at = await atKeys(c, times(c.seconds, often(c.seconds, clips))), pairs = at.flatMap((t) => [Math.max(0, t - 1 / 15), t]);
   await small(c, async (pen, w, h, read) => {
     let n = 0, before: Uint8Array | undefined;
     for await (const p of pictures(c, pairs)) {
@@ -130,7 +141,7 @@ export async function measure(c: Clip, stop: () => boolean): Promise<Item> {
         const { g } = read();
         if (n % 2) item.looks.push(look(g, w, h, at[(n - 1) / 2], before)); else before = g;
       }
-      n++;
+      if (++n % 8 === 0) onPart?.(n / pairs.length);
     }
     c.item = item;
   });

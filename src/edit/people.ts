@@ -5,7 +5,8 @@ import { score } from "./measure.ts";
 
 export type Face = { x: number; y: number; w: number; h: number; sure: number };
 export type Finder = (picture: HTMLCanvasElement) => Promise<Face[]>;
-const SIDE = 480, LOOKS = 6; // how big a picture it sees, and how many of one clip
+const SIDE = 480; // how big a picture it sees
+const looksOf = (seconds: number) => Math.round(Math.max(6, Math.min(16, seconds / 60))); // how many of one clip
 
 // The middle of everybody in the picture, big faces first; the eyes stand a little above the middle of the film.
 export function aim(faces: Face[]): { across: number; down: number } | null {
@@ -22,7 +23,7 @@ export async function people(c: Clip, find: Finder, stop: () => boolean): Promis
   const found: { at: number; to: { across: number; down: number } | null }[] = [];
   if (c.load) { const p = await c.load(canvas.width, canvas.height, 0.5, 0.5); try { pen.drawImage(p.picture, 0, 0, canvas.width, canvas.height); } finally { p.close(); } found.push({ at: 0, to: aim(await find(canvas)) }); } else {
     // The best moments, spread over the clip: the best of each part.
-    const parts = Math.min(LOOKS, item.looks.length), at = Array.from({ length: parts }, (_, i) => item.looks.slice(Math.floor((i * item.looks.length) / parts), Math.floor(((i + 1) * item.looks.length) / parts)).reduce((a, b) => (score(b) > score(a) ? b : a)).at);
+    const parts = Math.min(looksOf(c.seconds), item.looks.length), at = Array.from({ length: parts }, (_, i) => item.looks.slice(Math.floor((i * item.looks.length) / parts), Math.floor(((i + 1) * item.looks.length) / parts)).reduce((a, b) => (score(b) > score(a) ? b : a)).at);
     let n = 0;
     for await (const p of pictures(c, at)) { if (stop()) { p?.close(); return; } if (p) { p.draw(pen, 0, 0, canvas.width, canvas.height); p.close(); found.push({ at: at[n], to: aim(await find(canvas)) }); } n++; }
   }

@@ -10,7 +10,7 @@ import type { Two } from "./mix.ts";
 import { listen, measure, paper, pictures, type Clip } from "./open.ts";
 import { big, caption, fontsOf, grade, join } from "./paint.ts";
 import { people, type Finder } from "./people.ts";
-import { inOrder, makePlan, type Item, type Plan, type Shot } from "./plan.ts";
+import { inOrder, makePlan, partOf, type Item, type Plan, type Shot } from "./plan.ts";
 import { RATE } from "./song.ts";
 import { joinAt, LENGTHS, STYLES } from "./styles.ts";
 import { cardsOf, clipSound, endAt, settled, titleFor, track, VOICE_AT, type Voice } from "./track.ts";
@@ -79,12 +79,14 @@ const mono16 = async (x: Two, seconds: number): Promise<Float32Array> => { // wh
 };
 
 // Looks at every clip and says what is in it. Done once for each clip: another version is made from the same numbers.
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 export async function study(clips: Clip[], o: Pick<Wish, "find" | "signal"> & { talk: boolean; onPart?: (part: number) => void }): Promise<Item[]> {
   const stop = () => o.signal.aborted, items: Item[] = [];
   for (const [n, c] of clips.entries()) {
     o.signal.throwIfAborted();
-    items.push(await measure(c, stop));
-    if (o.talk) await listen(c, stop);
+    const part = (from: number, share: number) => (p: number) => o.onPart?.((n + from + p * share) / clips.length), some = o.talk && c.heard ? 0.5 : 1; // one long clip is half looked at, half listened to
+    items.push(await measure(c, stop, clips.length, part(0, some)));
+    if (o.talk) await listen(c, stop, part(some, 1 - some));
     if (o.find) await people(c, o.find, stop).catch(() => {}); // without it the crop follows the details, as before
     o.onPart?.((n + 1) / clips.length);
   }
@@ -109,6 +111,8 @@ export async function make(o: Wish): Promise<Film> {
     return o.plan ?? makePlan(items.filter((_, n) => !wants.out.includes(n + 1)), { style: wants.style, seconds, seed: wants.seed, inTurn: wants.inTurn, pace: wants.pace, least: voice && voice.seconds + VOICE_AT + 0.5 });
   });
   if (!plan) throw new Trouble(wants.out.length ? "There isn't enough to make a film without the clips that stay out. Say “use all my clips”, or add a few more." : "There isn't enough to make a film. Add a few more photos, or clips longer than one second.");
+  const talked = wants.style === "talk" && !o.plan && !o.shots ? partOf(clips.map((x) => x.item!).filter((_, n) => !wants.out.includes(n + 1)), seconds, wants.seed) : null;
+  if (talked) notes.push(`There is much more talking than fits. This film starts at ${clock(talked.from)} of clip ${clips.findIndex((c) => c.id === talked.item) + 1}. Another version takes the next part.`);
   const items = clips.map((x) => x.item!), rims: Change[] = o.plan || o.shots ? [] : [...(wants.open ? [{ do: "open" as const, clip: wants.open }] : []), ...(wants.close ? [{ do: "close" as const, clip: wants.close }] : [])];
   if (!o.plan && !o.shots && wants.inTurn && wants.style !== "talk" && !inOrder(plan, items.map((i) => i.id))) notes.push("The clips couldn't all stay in your order: some are too short for it.");
   const all = changeAll(plan, items, [...rims, ...(o.asked ?? []).filter((c) => !rims.some((e) => e.do === c.do))], wants.seed);

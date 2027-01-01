@@ -65,7 +65,9 @@ export function changed(a: number[], b: number[]): number {
   return n / (a.length / 3);
 }
 
-// Which of these times to look at: every half second, 40 at most, never the very first or last moment.
+// Which of these times to look at: every half second, 40 at most unless said otherwise, never the very first or last moment.
+// A long clip is looked at more often, up to 120 times, but all clips together not much more than 480: a phone has to do it.
+export const often = (seconds: number, clips = 1) => Math.round(Math.max(40, Math.min(120, seconds / 5, 480 / clips)));
 export function times(seconds: number, most = 40): number[] {
   const n = Math.min(most, Math.max(1, Math.floor(seconds / 0.5)));
   return Array.from({ length: n }, (_, i) => ((i + 0.5) * seconds) / n);
