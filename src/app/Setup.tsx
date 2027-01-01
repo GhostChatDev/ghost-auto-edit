@@ -1,3 +1,4 @@
+import { Music, X } from "lucide-react";
 import { Choice, Field, Switch } from "#src/components/parts.tsx";
 import { lookOf, LOOK_IDS, LOOKS as LOOKS_BY, type LookId } from "#src/edit/looks.ts";
 import { JOIN_IDS, JOINS, LENGTHS, STYLE_IDS, STYLES } from "#src/edit/styles.ts";
@@ -17,7 +18,8 @@ const LOOKS: { key: Num; label: string; options: [number, string][] }[] = [
   { key: "colour", label: "Colour", options: [[-1, "Black and white"], [-0.45, "Less"], [0, "As it is"], [0.7, "More"]] },
 ];
 
-export function Setup({ wants, set, hears }: { wants: Wants; set: (w: Partial<Wants>) => void; hears: boolean }) {
+export type Song = { name: string; opening: boolean; wrong: string; pick: (f: File) => void; drop: () => void };
+export function Setup({ wants, set, hears, song }: { wants: Wants; set: (w: Partial<Wants>) => void; hears: boolean; song: Song }) {
   const talk = wants.style === "talk", sound = talk && wants.sound === "music" ? "both" : wants.sound;
   return (
     <div className="ae-setup">
@@ -42,8 +44,12 @@ export function Setup({ wants, set, hears }: { wants: Wants; set: (w: Partial<Wa
           <Switch label="Captions" on={wants.captions} onChange={(captions) => set({ captions })} />
           {wants.captions && !hears ? <p className="muted">Here captions show the words of your voice-over. Words spoken in the clips can't be read on this device yet.</p> : null}
         </Group>
-        <Group title="Music and sound" now={SOUNDS.find(([v]) => v === sound)![1]}>
+        <Group title="Music and sound" now={song.name && sound !== "clips" ? "My own song" : SOUNDS.find(([v]) => v === sound)![1]}>
           <Part label="Sound"><Choice<Wants["sound"]> label="Sound" options={talk ? SOUNDS.slice(1) : SOUNDS} value={sound} onChange={(v) => set({ sound: v })} /></Part>
+          {sound === "clips" ? null : <div className="ae-part"><span id="ae-song">Song</span>
+            {song.name ? <div className="ae-song"><strong>{song.name}</strong><button type="button" aria-label={`Take out ${song.name}`} onClick={song.drop}><X size={18} aria-hidden="true" /></button></div>
+              : <label className="btn btn-quiet ae-pick"><Music size={18} aria-hidden="true" /> {song.opening ? "Opening your song" : "Use my own song"}<input type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" disabled={song.opening} onChange={(e) => { const got = e.target.files?.[0]; e.target.value = ""; if (got) song.pick(got); }} /></label>}
+            {song.wrong ? <p className="ae-wrong" role="alert">{song.wrong}</p> : <p className="muted">{song.name ? "The app finds its best part and cuts on its beat." : "Without one the app writes the music. Use a song you made or may use."}</p>}</div>}
           {sound === "clips" ? null : <Part label="Music"><Choice label="Music" options={LOUD} value={String(wants.loud)} onChange={(v) => set({ loud: Number(v) as Wants["loud"] })} /></Part>}
           <Switch label="Sound effects on the cuts" on={wants.effects} onChange={(effects) => set({ effects })} />
         </Group>

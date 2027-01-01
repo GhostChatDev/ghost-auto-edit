@@ -135,22 +135,23 @@ function best(items: Item[], most: number, seconds: number): Item[] {
 // Are the clips one after the other as they were picked?
 export const inOrder = (p: Plan, ids: number[]) => p.shots.every((s, n) => !n || ids.indexOf(s.item) >= ids.indexOf(p.shots[n - 1].item));
 
-export type Ask = { style: StyleId; seconds?: number; fps?: number; seed?: number; inTurn?: boolean; pace?: -1 | 0 | 1; least?: number };
+export type Ask = { style: StyleId; seconds?: number; fps?: number; seed?: number; inTurn?: boolean; pace?: -1 | 0 | 1; least?: number; bpm?: number }; // bpm: of the person's own song
 
 // null: there isn't enough to fill even 3.75 seconds. seconds: the longest film wanted; least: what a voice-over needs.
 // With few clips a short film at the style's own speed is better than a long one that drags; only when none fits may it drag.
 export function makePlan(items: Item[], o: Ask): Plan | null {
-  const { fps = 30, seed = 1 } = o, { bpm, block } = STYLES[o.style], ways = o.pace ? [o.pace > 0 ? [2] : [8, 4, 4], ...STYLES[o.style].ways] : STYLES[o.style].ways, beat = 60 / bpm, { keep } = withoutTwins(items);
+  const { fps = 30, seed = 1 } = o, { block } = STYLES[o.style], bpm = o.bpm ?? STYLES[o.style].bpm, ways = o.pace ? [o.pace > 0 ? [2] : [8, 4, 4], ...STYLES[o.style].ways] : STYLES[o.style].ways, beat = 60 / bpm, { keep } = withoutTwins(items);
+  const beatsIn = (long: number) => (o.bpm ? Math.max(4, Math.floor(long / beat / 4 + 0.02) * 4) : (block * long) / 15); // whole bars
   if (o.style === "talk") { const t = talkPlan(items, o); if (t) return t; }
   if (!keep.length) return null;
   const lively = STYLES[o.style].slow, least = o.least ?? 0, longest = o.seconds ?? 15;
   // In turn: the style's own speed; slower; for a voice-over moments may come twice, so that it is not cut off; whatever there is.
   const tries = [...(o.pace === -1 ? [] : [{ slow: lively, from: Math.max(7.5, least) }]), { slow: Infinity, from: least }, ...(least ? [{ slow: 5, from: least, twice: true }, { slow: Infinity, from: 0 }] : [])] as { slow: number; from: number; twice?: boolean }[];
-  for (const { slow, from, twice } of tries) for (const long of twice ? [...LONG].reverse() : LONG) if (long <= longest && long >= from) for (const beats of waysOf(ways, (block * long) / 15, keep.length)) {
+  for (const { slow, from, twice } of tries) for (const long of twice ? [...LONG].reverse() : LONG) if (long <= longest && long >= from && (!o.bpm || !from || beatsIn(long) * beat >= least)) for (const beats of waysOf(ways, beatsIn(long), keep.length)) {
     if (long / beats.length > slow) continue;
     const some = o.inTurn ? best(keep, beats.length, beat * Math.min(...beats)) : keep, got = some.length ? fill(some, beats, beat, seed, o.inTurn, twice) : null;
     if (!got) continue;
-    const frame = (b: number) => Math.round(b * beat * fps), frames = frame((block * long) / 15);
+    const frame = (b: number) => Math.round(b * beat * fps), frames = frame(beatsIn(long));
     let at = 0;
     const shots = got.map((g, n): Shot => {
       const start = frame(at), photo = g.item.kind === "photo";
@@ -177,7 +178,7 @@ export function partOf(items: Item[], seconds: number, seed: number): { item: nu
 // Somebody speaks: what is said stays in its order, the pauses go. Every second shot is a little closer, so a jump looks
 // meant. Photos and silent clips are laid over the middle of long stretches, while the voice goes on.
 export function talkPlan(items: Item[], o: Ask): Plan | null {
-  const { fps = 30, seconds = 15 } = o, { bpm } = STYLES.talk, shots: Shot[] = [], over = items.filter((i) => !i.speech?.length && i.looks.length);
+  const { fps = 30, seconds = 15 } = o, bpm = o.bpm ?? STYLES.talk.bpm, shots: Shot[] = [], over = items.filter((i) => !i.speech?.length && i.looks.length);
   const part = partOf(items, seconds, o.seed ?? 1), begin = part ? items.findIndex((i) => i.id === part.item) : 0;
   let at = 0, close = false, next = 0;
   const put = (s: Omit<Shot, "start" | "frames" | "drift">, long: number, drift: Drift = "in") => { const frames = Math.min(Math.round(long * fps), Math.round(seconds * fps) - at); if (frames >= 6) { shots.push({ ...s, start: at, frames, drift }); at += frames; } };

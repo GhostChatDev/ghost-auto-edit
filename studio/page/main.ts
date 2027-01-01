@@ -7,6 +7,8 @@ import { type Change, type Exact } from "#src/edit/change.ts";
 import { camera, crop } from "#src/edit/frame.ts";
 import { make, study, type Film } from "#src/edit/make.ts";
 import { score } from "#src/edit/measure.ts";
+import { openSong } from "#src/edit/open-song.ts";
+import type { Sound, Tune } from "#src/edit/own-song.ts";
 import { isBad, open, pictures, still, type Clip } from "#src/edit/open.ts";
 import type { Plan } from "#src/edit/plan.ts";
 import { STYLES } from "#src/edit/styles.ts";
@@ -19,6 +21,7 @@ import { drawn, isFigure, type How } from "./figure.ts";
 
 type Ask = { wants: Wants; asked?: Change[]; changes?: Change[]; keep?: { words: Word[]; plan: Plan }; from?: Plan; fromCards?: Card[]; shots?: Exact[]; plan?: Plan; said?: Word[]; seen?: unknown[] };
 const clips: Clip[] = [], made = new Map<number, File>(), stays = new AbortController().signal;
+let tune: Tune | undefined, sounds: Sound[] = [];
 let film: Film | null = null, bytes: Uint8Array | null = null;
 const tell = (text: string) => (window as unknown as { told?: (t: string) => void }).told?.(text);
 const round = (n: number, to = 2) => +n.toFixed(to);
@@ -39,8 +42,12 @@ async function sheet(cells: { src: string; says: string }[], across: number, w =
 const edit = {
   // What is in the files: the same numbers the editor decides by. id n is clip n.
   // A 3D figure is made into a clip first, in the shape of the film.
-  async look(how: How = {}) {
-    const files = [...document.querySelector<HTMLInputElement>("#files")!.files!], out = [];
+  // The last files are the song (when there is one) and the single sounds.
+  async look(how: How & { music?: boolean; sounds?: { at: number; loud: number; speaks: boolean }[] } = {}) {
+    const given = [...document.querySelector<HTMLInputElement>("#files")!.files!], more = (how.music ? 1 : 0) + (how.sounds?.length ?? 0), files = given.slice(0, given.length - more), heard = given.slice(files.length), out = [];
+    const hear = async (f: File, most?: number) => { const t = await openSong(f, most); if ("why" in t) throw new Error(`${f.name}: ${t.why}`); return t; };
+    tune = how.music ? await hear(heard.shift()!) : undefined; sounds = [];
+    for (const s of how.sounds ?? []) sounds.push({ ...(await hear(heard.shift()!, 60)), ...s });
     for (const [n, f] of files.entries()) {
       const own = isFigure(f) ? await drawn(f, n, how, (p) => tell(`drawing the 3D figure of clip ${n + 1}, ${Math.round(p * 100)}%`)).catch((e: Error) => ({ id: n + 1, name: f.name, why: e.message })) : null;
       if (own && "file" in own) made.set(n + 1, own.file);
@@ -63,7 +70,7 @@ const edit = {
   },
   async film(a: Ask) {
     const canvas = document.createElement("canvas"), plan = a.plan && { ...a.plan, shots: a.plan.shots };
-    film = await make({ ...a, ...(await helpers()), plan, clips, canvas, signal: stays, onStep: (s, p) => tell(`${s === "look" ? "looking at the clips" : s === "music" ? "writing the music" : s === "film" ? "cutting the film" : "playing it back"}${p ? `, ${Math.round(p * 100)}%` : ""}`) });
+    film = await make({ ...a, wants: { ...a.wants, tune: tune?.id ?? "" }, tune, sounds, ...(await helpers()), plan, clips, canvas, signal: stays, onStep: (s, p) => tell(`${s === "look" ? "looking at the clips" : s === "music" ? "writing the music" : s === "film" ? "cutting the film" : "playing it back"}${p ? `, ${Math.round(p * 100)}%` : ""}`) });
     bytes = new Uint8Array(await film.blob.arrayBuffer());
     const { blob: _, ...rest } = film;
     return { ...rest, bytes: bytes.length, sheet: await edit.sheet() };
@@ -86,8 +93,8 @@ const edit = {
   piece(from: number, long: number) { let s = ""; const part = bytes!.subarray(from, from + long); for (let i = 0; i < part.length; i += 32768) s += String.fromCharCode(...part.subarray(i, i + 32768)); return btoa(s); },
   // For HyperFrames: where each clip stands on the picture at the start and the end of its shot, and the whole sound as a WAV.
   async parts(a: { wants: Wants; plan: Plan; width: number; height: number }) {
-    const { plan, wants, width, height } = a, own = wants.sound === "music" && wants.style !== "talk" ? undefined : await clipSound(plan, clips, () => false), { speak } = await helpers();
-    bytes = wav(await track(plan, wants, clips, own, wants.say.trim() && speak ? await speak(wants.say, wants.speaker).then((v) => (v.wave.length ? v : undefined)) : undefined, stays, cardsOf(plan, wants).placed));
+    const { plan, width, height } = a, wants = { ...a.wants, tune: tune?.id ?? "" }, own = wants.sound === "music" && wants.style !== "talk" ? undefined : await clipSound(plan, clips, () => false), { speak } = await helpers();
+    bytes = wav(await track(plan, wants, clips, own, wants.say.trim() && speak ? await speak(wants.say, wants.speaker).then((v) => (v.wave.length ? v : undefined)) : undefined, stays, cardsOf(plan, wants).placed, { tune, sounds }));
     const at = (n: number, shot: Plan["shots"][number]) => { const c = clips[shot.item - 1], m = camera(shot, n, plan.fps, c.kind === "photo", STYLES[wants.style].land), b = crop(c.width, c.height, width, height, m.across, m.down, m.zoom), s = width / b.w; return { x: round(-b.x * s), y: round(-b.y * s), scale: round(s, 5) }; };
     return { bytes: bytes.length, places: plan.shots.map((s) => ({ width: clips[s.item - 1].width, height: clips[s.item - 1].height, kind: clips[s.item - 1].kind, at: [0, Math.min(s.frames - 1, Math.round(plan.fps * 0.3)), s.frames - 1].filter((n, i, all) => all.indexOf(n) === i).map((n) => ({ t: round(n / plan.fps, 3), ...at(n, s) })) })) };
   },

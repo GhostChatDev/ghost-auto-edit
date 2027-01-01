@@ -130,3 +130,14 @@ test("the MCP server speaks the protocol and says no in words", { timeout: 60_00
   assert.deepEqual(names, TOOLS.map((t: { name: string }) => t.name)); assert.ok(names.includes("make_film") && names.includes("change_film"));
   assert.match(got[3].result.content[0].text, /An exact change/); assert.equal(got[4].result.isError, true);
 });
+
+test("an own song and a single sound go into the film, stay when it is changed, and can go again", { timeout: 300_000 }, async () => {
+  const { wav } = await import("../src/edit/music/sound.mjs"), n = 44_100 * 20, L = Float64Array.from({ length: n }, (_, i) => { const b = (i % Math.round((60 / 104) * 44_100)) / 44_100; return 0.6 * Math.exp(-b * 18) * Math.sin(2 * Math.PI * 70 * b); });
+  const song = join(dir, "song.wav"), ping = join(dir, "ping.wav"), out = join(dir, "sung.mp4"), said = () => JSON.parse(readFileSync(out.replace(".mp4", ".film.json"), "utf8"));
+  writeFileSync(song, wav({ L, R: L })); writeFileSync(ping, wav({ L: L.slice(0, 20_000), R: L.slice(0, 20_000) }));
+  const made = await studio("make_film", { files: CLIPS, music: song, sounds: [{ file: ping, at: 1.5 }], out, wants: { shape: "square" } }); assert.ok(made.ok, made.text); assert.ok(Math.abs(said().plan.bpm - 104) < 0.2); assert.equal(said().sounds[0].loud, 1);
+  const shots = JSON.stringify(said().plan.shots), more = await studio("change_film", { film: out, prompt: "Brighter", sounds: [] }); assert.ok(more.ok, more.text); assert.equal(said().music, song); assert.equal(said().sounds, undefined); assert.equal(JSON.stringify(said().plan.shots), shots);
+  const ours = await studio("change_film", { film: out, music: "" }); assert.ok(ours.ok, ours.text); assert.equal(said().plan.bpm, 128); assert.equal(said().music, undefined);
+  const none = await studio("make_film", { files: CLIPS, music: join(dir, "nowhere.wav"), out: join(dir, "x.mp4") }); assert.match(none.text, /The song is not there/);
+  const own = await studio("make_film", { files: CLIPS, sounds: [{ file: CLIPS[2], at: 0 }], out: join(dir, "x.mp4") }); assert.match(own.text, /can't be read as sound/); assert.ok(!existsSync(join(dir, "x.mp4")));
+});
