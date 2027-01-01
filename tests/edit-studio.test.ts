@@ -33,6 +33,16 @@ test("when Chrome can't start, the reason is said and not the list of where it h
   } finally { if (was === undefined) delete process.env.CHROME_PATH; else process.env.CHROME_PATH = was; }
 });
 
+test("started from the project's own folder: the built copy does the work, and with none there it is said how to build it", async () => {
+  const run = (home: string, file: string, args: string[], input = "") => new Promise<{ code: number | null; out: string }>((done) => { const c = spawn(process.execPath, [join(home, file), ...args], { cwd: dir, stdio: ["pipe", "pipe", "ignore"] }); let out = ""; c.stdout.on("data", (d) => { out += d; }); c.on("close", (code) => done({ code, out })); c.stdin.on("error", () => {}); c.stdin.end(input); });
+  const ask = `${JSON.stringify({ jsonrpc: "2.0", id: 7, method: "initialize", params: {} })}\n`, understand = ["understand", '{"prompt":"Promo, 15 seconds"}'];
+  const there = await run(join(ROOT, "studio"), "studio.mjs", understand); assert.equal(there.code, 0, there.out); assert.match(JSON.parse(there.out).text, /Promo/);
+  assert.equal(JSON.parse((await run(join(ROOT, "studio"), "mcp.mjs", [], ask)).out).result.serverInfo.name, "ghost-auto-edit");
+  const bare = join(dir, "bare/studio"); mkdirSync(bare, { recursive: true }); for (const f of ["studio.mjs", "mcp.mjs", "ready.mjs", "tools.mjs"]) copyFileSync(join(ROOT, "studio", f), join(bare, f));
+  const not = await run(bare, "studio.mjs", understand); assert.equal(not.code, 2); assert.match(JSON.parse(not.out).text, /npm install && npm run studio/);
+  const mcp = JSON.parse((await run(bare, "mcp.mjs", [], ask)).out); assert.equal(mcp.id, 7); assert.match(mcp.error.message, /isn't built yet[^]*npm run studio/);
+});
+
 test("what is wrong in the arguments is said in words, and nothing is made", async () => {
   const out = join(dir, "no.mp4");
   for (const [tool, args, say, code] of [

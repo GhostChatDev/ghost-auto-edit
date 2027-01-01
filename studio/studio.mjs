@@ -10,8 +10,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, statSync,
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TOOLS, list, use } from './tools.mjs';
+import { ready } from './ready.mjs';
 
+const { TOOLS, list, use } = await ready();
 const SELF = fileURLToPath(import.meta.url), WAIT = Number(process.env.AUTO_EDIT_WAIT ?? 80) * 1000, MOST = 1_000_000;
 const JOBS = join(tmpdir(), `auto-edit-jobs-${process.getuid?.() ?? 0}`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // The same tools for an app that speaks MCP (stdin and stdout):   node mcp.mjs       env AUTO_EDIT_FOLDER=<where films go>
 import { mkdirSync, readFileSync } from 'node:fs';
-import { TOOLS, use } from './tools.mjs';
+import { ready } from './ready.mjs';
 
+const { TOOLS, use } = await ready();
 console.log = console.info = console.debug = console.error; // stdout belongs to the protocol
 if (process.env.AUTO_EDIT_FOLDER) { mkdirSync(process.env.AUTO_EDIT_FOLDER, { recursive: true }); process.chdir(process.env.AUTO_EDIT_FOLDER); }
 const VERSIONS = ['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25'], open = new Map();
