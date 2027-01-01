@@ -7,6 +7,7 @@ export const PROMPTS: { name: string; text: string }[] = [
   { name: "Trip", text: 'Travel video, wide, 30 seconds, in my order. Title "Three days by the sea". Warm colours.' },
   { name: "Family day", text: 'Family video, 30 seconds. Title "The best day". Keep the sound of my clips. Slower.' },
   { name: "Talking clip", text: "Talking video for Shorts, 60 seconds. Cut out the pauses. Keep my voice. Add captions." },
+  { name: "Edit it for me", text: "Edit it for me." },
   { name: "Hype edit", text: 'Music video, 15 seconds, faster, more colour. Title "Watch this".' },
   { name: "Speed edit", text: 'Music video for TikTok, 15 seconds, speed ramps, more colour. Steady clips. Title "Wait for it".' },
   { name: "Old film look", text: 'Travel style, black and white, slow cuts, no effects. Title "Once upon a time".' },

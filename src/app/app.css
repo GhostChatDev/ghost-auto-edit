@@ -79,6 +79,9 @@
 .ae-tools { display: flex; flex-wrap: wrap; gap: var(--space-sm); padding: 4px 0 var(--space-md); }
 .ae-tools .btn { padding-inline: 12px; font-size: 14px; }
 .ae-tools .btn span { display: grid; }
+.ae-auto { padding: var(--space-md); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-raised); }
+.ae-auto h2 { margin: 0; font-size: 18px; }
+.ae-auto p { margin-block: var(--space-xs) var(--space-sm); }
 .ae-speed { display: flex; align-items: center; gap: var(--space-sm); font-size: 14px; }
 .ae-speed select { min-height: 44px; padding-inline: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-raised); color: var(--ink); font: inherit; }
 .ae-others { width: 100%; display: flex; gap: var(--space-sm); overflow-x: auto; padding: 2px; scrollbar-width: thin; }

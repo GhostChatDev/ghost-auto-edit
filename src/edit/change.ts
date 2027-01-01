@@ -37,6 +37,7 @@ export function change(p: Plan, clips: Item[], c: Change, seed = 1): Plan | stri
     const m = from === undefined ? bestMoment(i, Math.max(need, SHORTEST), taken(i.id, n), seed) ?? bestMoment(i, Math.max(need, SHORTEST), [], seed) : null, at = i.kind === "photo" ? 0 : Math.min(i.seconds - need, Math.max(0, from ?? m?.from ?? 0)), look = m ?? place(i, at + need / 2);
     list[n] = { ...s, item: i.id, from: at, across: look.across, down: look.down, drift: i.kind === "photo" ? (["in", "left", "out", "right"] as const)[(n + seed) % 4] : "in" };
     if (!s.voice) delete list[n].voice;
+    delete list[n].punch; // it was for a word of the moment before
     if (i.kind === "photo") delete list[n].speed;
     return null;
   };

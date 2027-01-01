@@ -25,6 +25,7 @@ export function cues(p: Plan, o: { style: StyleId; words?: string; end?: string;
   const s = STYLES[o.style], out: Cue[] = [], beat = 60 / p.bpm;
   let last = -9;
   for (const [n, shot] of p.shots.entries()) {
+    if (shot.punch) out.push({ at: shot.start / p.fps + shot.punch[0] - 0.1, sound: "whoosh", vol: 0.13 });
     const at = shot.start / p.fps, join = joinAt(p, n, o.style, o.join), loud = n > 0 && join !== s.join && o.join !== "cut"; // a new part of the film is always heard
     if (!n || (o.style === "talk" && !loud)) { if (shot.voice) out.push({ at: at - 0.1, sound: "pop", vol: 0.25 }); continue; }
     if (at - last < beat * (loud ? 2 : 4) - 0.01) continue; // at most one a bar

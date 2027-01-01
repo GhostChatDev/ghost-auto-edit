@@ -5,6 +5,7 @@ import type { Change } from "./change.ts";
 import { LOOKS, type LookId } from "./looks.ts";
 import type { Speed } from "./speed.ts";
 import { JOINS, STYLES, type Join, type StyleId } from "./styles.ts";
+import { AUTO } from "./auto.ts";
 import type { ForCards, Wants } from "./wants.ts";
 
 export type Asked = { wants: Partial<Wants>; changes: Change[]; again: boolean; song: boolean; out: number[]; did: string[]; unsure: string[] } & ForCards; // changes: shots by the number they have in the film as it is, whatever else the sentence moves. again: another version; song: another song, the same cut
@@ -163,6 +164,7 @@ export function ask(sentence: string): Asked {
   on(`(?:no|without|turn off|remove)(?: the)? (?:sound )?(?:effects|sfx|whoosh(?:es)?)`, () => want({ effects: false }, "No sound effects"));
   on(`(?:with |add |turn on )?(?:the )?(?:sound )?(?:effects|sfx)`, () => want({ effects: true }, "With sound effects"));
   on(`(?:no|without|turn off|remove)(?: the)? (?:captions|subtitles?)`, () => want({ captions: false }, "No captions"));
+  on(`(?:please )?(?:(?:auto|automatic(?:ally)?)[- ]?edit(?: (?:it|this|my (?:video|clip|clips|talking video)|everything|this video))?|(?:edit|do) (?:it|this|this video|my (?:video|clip|clips|talking video)|everything|it all|all of it)(?: all)? (?:for me|by itself|by yourself|yourself|automatically)|edit everything|do everything)`, () => want({ ...AUTO, ...(a.wants.seconds ? { seconds: a.wants.seconds } : {}), ...(a.wants.captions === false ? { captions: false } : {}) }, "The whole edit by itself: pauses and ums out, captions, zooms, title, effects and music"));
   on(`(?:with |add |turn on |show )?(?:the )?(?:auto(?:matic)? )?(?:captions|subtitles?)`, () => want({ captions: true }, "With captions"));
   on(`(?:an? |the )?(?:robot|machine)(?:'s|ic)? voice(?:-?over)?`, () => want({ speaker: "robot" }, "A robot's voice"));
   on(`(?:an? |the )?(?:wom[ae]n|female|girl|lady)(?:'s)? voice(?:-?over)?|her voice`, () => want({ speaker: "her" }, "A woman's voice"));

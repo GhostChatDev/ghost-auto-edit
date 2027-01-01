@@ -29,6 +29,20 @@ As an MCP server: `node mcp.mjs` (`AUTO_EDIT_FOLDER` is where films go).
 6. `change_film` for the weakest thing, one or two changes at a time. Look again. Two or three rounds are usual.
 7. `check_film` before you hand it over, and say what you looked at and what you could not hear.
 
+## Somebody talks: the whole edit by itself
+
+One raw clip of a person who speaks becomes a finished short: pauses, ums and failed takes out, captions word by word with the strong
+words in green, zooms on them, a title from what is said, cards for prices and numbers, music under the voice, effects, clean and steady.
+
+1. Listen: `npx hyperframes transcribe talk.mp4 --engine whisper --model base.en -d heard` writes `heard/transcript.json` (the first time it fetches the model).
+2. `make_film {"files":["talk.mp4","broll.mp4"],"transcripts":["heard/transcript.json",""],"out":"short.mp4","prompt":"Edit it for me, 45 seconds."}`.
+   Silent clips and photos are laid over long stretches by themselves.
+3. Look at its picture, and read the captions in the `.film.json` under `said`: names are often heard wrong. Give them right in `said` with `change_film`.
+4. Is the title the strongest line? `change_film {"wants":{"words":"Do you know this mistake?"}}`. Use only what is said or what the person told you: no invented numbers.
+5. More than that, such as a graphic behind the person: `to_hyperframes`, then `handbook {"read":"captions-overlay"}` and `{"parts":"..."}`.
+
+Without `transcripts` only the pauses go.
+
 ## 3D films and stories (`make_3d_film`)
 
 For people or heroes from Comet Kit this is the tool: a film in which they stand together in a place, with shadows, a moving camera and a voice.

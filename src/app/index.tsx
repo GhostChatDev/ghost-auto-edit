@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Clapperboard, Download, Film as FilmIcon, Plus, Shuffle, Square, SlidersHorizontal, Undo2, X } from "lucide-react";
+import { Clapperboard, Download, Film as FilmIcon, Plus, Shuffle, Square, SlidersHorizontal, Undo2, WandSparkles, X } from "lucide-react";
 // Straight from their files: the parts' index would also bring the account service, which this app has no use for.
 import { Button } from "#src/components/Button.tsx";
 import { Meter } from "#src/components/parts.tsx";
 import { Sheet } from "#src/components/Sheet.tsx";
 import { useToast } from "#src/components/Toast.tsx";
 import { ask, type Asked } from "#src/edit/ask.ts";
+import { AUTO } from "#src/edit/auto.ts";
 import type { Step } from "#src/edit/make.ts";
 import { mixed, type Wants } from "#src/edit/wants.ts";
 import { isBad, open, type Bad, type Clip } from "#src/edit/open.ts";
@@ -100,6 +101,8 @@ export default function AutoEdit() {
     return { a, now };
   };
   const first = () => { const { a, now } = text !== used.current ? use(text) : { a: read, now: wants }; setFix(""); setFixed(null); void f.first(now, a); };
+  // "Edit it for me": everything is set to what a talking video needs; what was typed or chosen before stays where it doesn't get in the way.
+  const byItself = () => { const now = { ...wants, ...AUTO }; f.set(now); void f.first(now, read); };
   const mend = () => {
     const a = ask(fix);
     setFixed(a);
@@ -164,7 +167,12 @@ export default function AutoEdit() {
           </> : null}
           {at.kind === "pick" && !empty && place === "clips" ? <>
             <h1 ref={head} tabIndex={-1}>{clips.length ? `${clips.length} ${clips.length === 1 ? "clip" : "clips"} ready` : opening ? "Opening your clips" : "No clips"}</h1>
-            <p>Tap Make my film and the app does the rest. Or choose the style and your words first.</p>
+            {clips.some((c) => c.heard) ? <section className="ae-auto" aria-label="Edit it for me">
+              <h2>Somebody talks in it?</h2>
+              <p>The app edits it all: pauses{hears ? ", ums and failed takes" : ""} go{hears ? "; captions, zooms and a title come" : ""}, with music and sound effects.</p>
+              <div className="do"><Button kind="primary" disabled={opening > 0 || tuning.on} onClick={byItself}><WandSparkles size={18} aria-hidden="true" /> Edit it for me</Button></div>
+            </section> : null}
+            <p>{clips.some((c) => c.heard) ? "No talking? " : ""}Tap Make my film and the app does the rest. Or choose the style and your words first.</p>
             {f.wrong ? <p className="ae-wrong" role="alert">{f.wrong}</p> : null}
             {wont}
           </> : null}

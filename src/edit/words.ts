@@ -1,5 +1,5 @@
 // What is said, as captions: single words with their times become short lines that are read at a glance. Sums only.
-export type Word = { at: number; to: number; text: string };
+export type Word = { at: number; to: number; text: string; key?: number }; // key: a strong word, and how strong; it gets a colour
 export type Line = { at: number; to: number; words: Word[] };
 const MOST = 22, REST = 0.6; // letters in a line, seconds of silence that end one
 
@@ -8,7 +8,7 @@ export function captionLines(words: Word[], end = Infinity): Line[] {
   for (const w of words) {
     const text = w.text.trim(), l = out[out.length - 1], last = l?.words[l.words.length - 1];
     if (!text || w.at >= end) continue;
-    const word = { at: Math.max(0, w.at), to: Math.min(end, Math.max(w.to, w.at + 0.08)), text };
+    const word: Word = { ...(w.key ? { key: w.key } : {}), at: Math.max(0, w.at), to: Math.min(end, Math.max(w.to, w.at + 0.08)), text };
     if (l && last && word.at - last.to < REST && !/[.!?…。！？]$/.test(last.text) && l.words.map((x) => x.text).join(" ").length + text.length < MOST) { l.words.push(word); l.to = word.to; } else out.push({ at: word.at, to: word.to, words: [word] });
   }
   // A line stays until the next one, or a moment longer than it was said.
@@ -32,7 +32,7 @@ const heard = (p: Cut) => p.shots.filter((s) => s.voice || !s.speed).map((s) => 
 export function follow(words: Word[], was: Cut, now: Cut): Word[] {
   const old = heard(was);
   const placed = words.flatMap((w) => { const mid = (w.at + w.to) / 2, s = old.find((x) => mid >= x.at && mid < x.at + x.long); return s ? [{ w, item: s.item, t: s.from + w.at - s.at }] : []; });
-  return heard(now).flatMap((s) => placed.filter((p) => { const mid = p.t + (p.w.to - p.w.at) / 2; return p.item === s.item && mid >= s.from && mid < s.from + s.long; }).map((p) => { const at = Math.max(s.at, s.at + p.t - s.from); return { at, to: at + p.w.to - p.w.at, text: p.w.text }; })).sort((a, b) => a.at - b.at);
+  return heard(now).flatMap((s) => placed.filter((p) => { const mid = p.t + (p.w.to - p.w.at) / 2; return p.item === s.item && mid >= s.from && mid < s.from + s.long; }).map((p) => { const at = Math.max(s.at, s.at + p.t - s.from); return { ...p.w, at, to: at + p.w.to - p.w.at }; })).sort((a, b) => a.at - b.at);
 }
 
 // Is there anything in the new cut that the old one did not let hear? And of the words heard now, those from such places.

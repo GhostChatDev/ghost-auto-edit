@@ -11,6 +11,7 @@ Photos and videos in, a finished film out. It runs on the phone or computer itse
 - **Six styles:** Promo, Travel, Family, Product, Music, Talking. Each has its own look, rhythm, letters and songs. Up to 60 seconds; upright, square or wide.
 - **Ready prompts:** tap one, or type what you want. What stands in quotes is taken word for word, and what the app did not understand it says.
 - **Exact changes:** "Shot 3 shows clip 2 from 0:04", "Swap shots 1 and 4", "Make shot 2 3 seconds". The other shots stay as they were. The same by tapping a shot.
+- **Edit it for me:** one button for a clip in which somebody talks. Pauses, ums and failed takes go; captions with the strong words in green, zooms on them, a title from what is said, cards for prices and numbers, music and effects come. The small listener is Whisper on the device; all the rest is rules and sums.
 - **Speed:** slow motion, fast, a ramp, backwards or a freeze, for one shot; slow motion or ramps for the whole film. 60 pictures a second look smoothest in slow motion.
 - **Steady and clean:** takes the shaking of a hand out of a clip, and the noise of a fan or a street out from behind a voice. Both are sums, no AI.
 - **Your own song:** pick one, or one that Comet Kit made. The app finds its beat and its best part, and cuts to it. Without one it writes the music itself.

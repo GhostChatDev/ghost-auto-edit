@@ -1,7 +1,7 @@
 // Takes a fan, a street or hiss out from behind a voice. The sound is taken apart into 513 pitches, 170 times a second. What a
 // pitch never falls below is the noise; it is taken off, and the rest put together again. Sums only, no AI. Tests: tests/edit-clean.test.ts
 
-const N = 1024, HOP = N / 4, BINS = N / 2 + 1;
+export const N = 1024, HOP = N / 4, BINS = N / 2 + 1;
 const WINDOW = Float64Array.from({ length: N }, (_, i) => Math.sin((Math.PI * (i + 0.5)) / N)), SUM = 2; // squared, four of them over one spot add up to 2
 const COS = Float64Array.from({ length: N / 2 }, (_, i) => Math.cos((2 * Math.PI * i) / N)), SIN = Float64Array.from({ length: N / 2 }, (_, i) => Math.sin((2 * Math.PI * i) / N));
 

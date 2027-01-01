@@ -7,6 +7,7 @@ import type { Join, StyleId } from "./styles.ts";
 
 export type Speaker = "her" | "him" | "robot";
 export type Wants = {
+  auto: boolean; // the whole edit is worked out from what is said (auto.ts)
   style: StyleId; shape: Shape; seconds: number;
   words: string; end: string; // big words at the start and at the end
   look: LookId; join: Join | "style"; // how everything written looks, and how the shots change; style: as the style has it
@@ -25,7 +26,7 @@ export type Wants = {
   song: number; // another number, another song for the same cut, or another part of the person's own
   seed: number; // another number, another version
 };
-export const WANTS: Wants = { style: "promo", shape: "upright", seconds: 15, words: "", end: "", look: "style", join: "style", cards: [], confetti: false, say: "", speaker: "her", sound: "music", effects: true, captions: false, loud: 0, pace: 0, speed: "", steady: false, clean: false, inTurn: false, light: 0, warm: 0, colour: 0, out: [], open: 0, close: 0, tune: "", song: 0, seed: 1 };
+export const WANTS: Wants = { auto: false, style: "promo", shape: "upright", seconds: 15, words: "", end: "", look: "style", join: "style", cards: [], confetti: false, say: "", speaker: "her", sound: "music", effects: true, captions: false, loud: 0, pace: 0, speed: "", steady: false, clean: false, inTurn: false, light: 0, warm: 0, colour: 0, out: [], open: 0, close: 0, tune: "", song: 0, seed: 1 };
 // What a sentence does to the cards that are there. gone: these go (no kind: all of that shot). to: to another shot. set: other words on them, or a new one when there is none.
 export type ForCards = { gone: { kind?: CardKind; shot?: number }[]; to: { kind: CardKind; shot: number }[]; set: { card: Omit<Card, "shot">; shot?: number }[] };
 // What a sentence asked for, laid over what was wanted before. Cards are added to those that are there; the same kind in the same shot takes its place, and there is one countdown.

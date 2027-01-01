@@ -13,9 +13,11 @@ export function crop(pw: number, ph: number, w: number, h: number, across: numbe
   return { x: clamp(across * pw - cw / 2, 0, pw - cw), y: clamp(down * ph - ch / 2, 0, ph - ch), w: cw, h: ch };
 }
 
+const PUNCH = 0.16; // how much closer a strong word brings the picture
 // A shot lands on the beat a little too close and settles in 0.3 seconds. A photo then goes on moving, slowly.
-export function camera(shot: Pick<Shot, "frames" | "across" | "down" | "zoom"> & { drift: Drift }, n: number, fps: number, photo: boolean, closer = 0.05): { zoom: number; across: number; down: number } {
+export function camera(shot: Pick<Shot, "frames" | "across" | "down" | "zoom" | "punch"> & { drift: Drift }, n: number, fps: number, photo: boolean, closer = 0.05): { zoom: number; across: number; down: number } {
   const more = shot.zoom ?? 1, land = closer * (1 - soft(n / (0.3 * fps))), t = shot.frames > 1 ? n / (shot.frames - 1) : 0;
+  if (!photo && shot.punch) { const [a, b] = shot.punch, s = n / fps; return { zoom: more * (1 + land) * (1 + PUNCH * (soft((s - a) / 0.25) - soft((s - b) / 0.45))), across: shot.across, down: shot.down }; }
   if (!photo) return { zoom: more * (1 + land), across: shot.across, down: shot.down };
   const side = shot.drift === "left" ? -1 : shot.drift === "right" ? 1 : 0;
   const zoom = side ? 1.12 : shot.drift === "in" ? 1.02 + 0.1 * t : 1.12 - 0.1 * t;
