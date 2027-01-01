@@ -6,17 +6,15 @@
 - **For:** People who sell or show something and have clips on their phone but no time to edit: small shops, makers, travellers, families.
 - **The one thing it must do well:** one press, and a film you would post without changing it.
 
-## Scope now: step 1, the phone test
-- Pick up to 20 photos and videos. Upright, square or wide. A few words at the start.
-- The best moments, cut on the beat of music made by code. 15 seconds. Another version with one press.
-- Save it. Copy the test result (times, kind of clips, checks) to see how a phone does.
+## Built
+- The auto editor: six styles, up to 60 seconds, the clips' own sound, even colour, exact changes by sentence or by tap, ready prompts.
+- Music, effects and voice-over made of math. Captions and faces by small models on the device.
+- The studio for an AI (command and MCP), and a film as a HyperFrames project.
 
 ## Next, in this order
-2. The auto editor in full: styles (Promo, Travel, Family, Product, Music), the clips' own sound, even colour, better crops.
-3. The screens: swap a clip, change words and music.
-4. Captions and faces, with a small AI that lives on the phone.
-5. A skill for computers that gives the same plan to HyperFrames.
-6. The app stores, then style packs.
+1. Try it on real phones, an iPhone first: does it finish, how long does it take, how warm does the phone get.
+2. The app stores. Accounts and signing keys are the owner's.
+3. Style packs.
 
 ## Not now
 - Accounts, chat, making pictures or videos with AI, anything that isn't editing.

@@ -1,7 +1,6 @@
 name: Checks
-on:
-  push:
-    branches: [main]
+on: # by hand and on pull requests, not on every push: a private repository pays for the minutes
+  workflow_dispatch:
   pull_request:
 permissions:
   contents: read
@@ -13,7 +12,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: npm test
-      - run: npm run build
+      - run: npm run models
       - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npm test
       - run: npm run check

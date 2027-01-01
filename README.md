@@ -1,23 +1,31 @@
 # Ghost Auto Edit
 
-Photos and videos in, a finished film out. It runs on the phone itself: nothing is uploaded, and there is no account.
+Photos and videos in, a finished film out. It runs on the phone or computer itself: nothing is uploaded, there is no account, and it edits photos and videos and does nothing else.
 
-**This is step 1, the phone test.** It answers one question: can your phone open its own clips, cut them and write a real video?
-
-## What it does now
+## What it does
 1. You pick up to 20 photos and videos.
-2. It looks at each one in small pictures and measures how sharp, light and lively every moment is.
-3. It picks the best moments, never the same moment twice, and puts a strong one first.
-4. It cuts them on the beat of music made by code, 15 seconds in all. With little material the film is 7.5 or 3.75 seconds.
-5. It writes an MP4 on the device (1080p), plays it back to check it, and gives it to you to save.
+2. It measures how sharp, light and lively every moment is, and finds faces and speech.
+3. It picks the best moments, never the same moment twice, and cuts them on the beat of its own music.
+4. It writes an MP4 on the device (1080p), plays it back to check it, and gives it to you to save.
 
-There is no AI in it. Everything above is sums (`src/edit/`).
+- **Six styles:** Promo, Travel, Family, Product, Music, Talking. Each has its own look, rhythm, letters and songs. Up to 60 seconds; upright, square or wide.
+- **Ready prompts:** tap one, or type what you want. What stands in quotes is taken word for word, and what the app did not understand it says.
+- **Exact changes:** "Shot 3 shows clip 2 from 0:04", "Swap shots 1 and 4", "Make shot 2 3 seconds". The other shots stay as they were. The same by tapping a shot.
+- **Sound made of math:** the music, the effects on the cuts and the voice-over (a woman's, a man's or a robot's). No recordings, no service. The voice reads English.
+- **Captions** of the voice-over or of what people say in the clips, to correct by hand.
+
+## Is there AI in it?
+The editing is sums (`src/edit/`). Two things use small AI models that live on the device and send nothing: captions of speech in the clips, and faces that should stay in the crop. Without the models the app edits all the same.
 
 ## Try it
-Node 22.12 or newer:
+Node 22.12 or newer. The second command fetches the small models (64 MB) and can be left out.
 
 ```bash
 npm install
+```
+
+```bash
+npm run models
 ```
 
 ```bash
@@ -26,23 +34,32 @@ npm run dev
 
 On a phone the page must come from an `https` address: phones allow video making only there.
 
+## For an AI that works for you
+`studio/` is the same editor as a command and as an MCP server, for Ghost Code or any other AI that may use your computer. `npm run studio` builds it into `dist/studio`. How to use it: [studio/SKILL.md](studio/SKILL.md). It can also write a film as a HyperFrames project, to go on with it there.
+
+```json
+{ "mcpServers": { "ghost-auto-edit": { "command": "node", "args": ["/path/to/dist/studio/mcp.mjs"], "env": { "AUTO_EDIT_FOLDER": "/path/where/films/go" } } } }
+```
+
 ## What a phone needs
 - iPhone: iOS 26 or newer. Older ones make the film without sound.
 - Android: Chrome.
 
-## Not in it yet
-The clips' own sound, captions, finding faces, styles, and the phone app for the stores. The order is in [PRODUCT.md](PRODUCT.md).
+## Not checked yet
+- **No real phone has run it.** Everything was tried in Chromium on a computer. An iPhone's memory with the small models on (about 640 MB at most was measured on a computer) is the first thing to try.
+- Captions: in clear speech nearly every word was right; in real English recordings about 1 word in 6 was wrong, and smaller languages do worse. So captions can be corrected.
+- The voice-over is clear (about 93 of 100 words understood by a speech program) but sounds like a machine.
 
 ## Where things are
 | Place | What |
 |---|---|
-| `src/edit/measure.ts` | What a picture tells in numbers |
-| `src/edit/plan.ts` | Which moment, how long, in which order |
-| `src/edit/frame.ts` | Crop, zoom and lines of words |
-| `src/edit/song.ts`, `src/edit/music/` | The music |
-| `src/edit/open.ts`, `make.ts`, `save.ts` | Reading the files, making the film, saving it |
-| `src/app/` | The screen |
-| `page/` | The same app as one small page, to try on a phone (`npm run page`) |
-| `tests/edit-*.test.ts` | The checks. One of them makes a real film in a browser |
+| `src/edit/` | The editor: `measure` what a picture tells, `plan` which moment when, `change` one exact change, `ask` a sentence becomes wants and changes, `styles`, `prompts`, `paint` colours, words and joins, `make` the film |
+| `src/edit/song.ts`, `sfx.ts`, `mix.ts`, `track.ts`, `music/` | Music, effects and the mix |
+| `src/voice/` | The voice made of math |
+| `src/ai/`, `scripts/models.ts` | Captions and faces on the device |
+| `src/app/` | The screens |
+| `studio/` | The command, the MCP server and the HyperFrames project |
+| `page/` | The same app as one page in one file (`npm run page`), without the small models |
+| `tests/edit-*`, `ai-*`, `voice-*` | The checks. Some make real films in a browser |
 
 Built on [Ghost App Kit](KIT.md); its guides still hold.
