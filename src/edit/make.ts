@@ -1,16 +1,19 @@
 // Makes the film on the device: picture by picture on a canvas, into the phone's own encoder, into an MP4. How long a
 // picture takes to draw doesn't matter: a slow phone takes longer and the film is the same.
 import { AudioBufferSink, AudioBufferSource, BlobSource, BufferTarget, CanvasSource, ALL_FORMATS, Input, Mp4OutputFormat, Output, Quality, canEncodeVideo, getFirstEncodableAudioCodec, type AudioCodec } from "mediabunny";
-import { change, changeAll, exact, type Change, type Exact } from "./change.ts";
+import { cardAt, moveCards, refit } from "./cards.ts";
+import { changeAll, exact, type Change, type Exact } from "./change.ts";
+import { confetti, drawCard } from "./draw-cards.ts";
 import { camera, crop, SIZES, type Shape } from "./frame.ts";
+import { lookOf } from "./looks.ts";
 import type { Two } from "./mix.ts";
 import { listen, measure, paper, pictures, type Clip } from "./open.ts";
 import { big, caption, fontsOf, grade, join } from "./paint.ts";
 import { people, type Finder } from "./people.ts";
 import { inOrder, makePlan, type Item, type Plan, type Shot } from "./plan.ts";
 import { RATE } from "./song.ts";
-import { LENGTHS, STYLES } from "./styles.ts";
-import { clipSound, endAt, track, VOICE_AT, type Voice } from "./track.ts";
+import { joinAt, LENGTHS, STYLES } from "./styles.ts";
+import { cardsOf, clipSound, endAt, settled, titleFor, track, VOICE_AT, type Voice } from "./track.ts";
 import type { Speaker, Wants } from "./wants.ts";
 import { captionLines, follow, lineAt, moreToHear, onlyNew, type Word } from "./words.ts";
 
@@ -21,14 +24,15 @@ export type Wish = {
   shots?: Exact[]; // every shot said exactly
   plan?: Plan; said?: Word[]; // a cut list and captions that are there already: a changed film
   keep?: { words: Word[]; plan: Plan }; // what was heard in an earlier cut, perhaps put right by hand: it goes with its clips into this one
+  spoke?: { words: Word[]; long: number }; // captions of the same voice-over, put right by hand, and how long it was: another speaker takes another time
+  from?: Plan; // the film as it was seen, when it is cut anew: the cards find their clips again
   speak?: (text: string, who: Speaker) => Promise<Voice>; find?: Finder; hearWords?: (sound: Float32Array, o: { signal?: AbortSignal; onPart?: (part: number) => void }) => Promise<Word[]>;
 };
-// notes: changes that could not be made, in words. said: the captions. quiet: captions were wanted and nobody was heard. left: clips that aren't in it.
-export type Film = { blob: Blob; plan: Plan; wants: Wants; said: Word[]; quiet: boolean; notes: string[]; width: number; height: number; sound: AudioCodec | null; left: number; took: Record<Step, number>; wrong: string[] };
+// spoke: how long the voice-over is. notes: changes that could not be made, in words. said: the captions. quiet: captions were wanted and nobody was heard. left: clips that aren't in it.
+export type Film = { blob: Blob; plan: Plan; wants: Wants; said: Word[]; quiet: boolean; notes: string[]; width: number; height: number; sound: AudioCodec | null; left: number; spoke?: number; took: Record<Step, number>; wrong: string[] };
 export class Trouble extends Error {}
 
 const BITS = 10_000_000; // a second of a 1080p film
-const WORD_BEATS = 6; // how long the words at the start stay
 const now = () => performance.now() / 1000;
 const pause = () => new Promise((r) => setTimeout(r, 0)); // lets the page paint and a tap on Stop through
 
@@ -88,8 +92,9 @@ export async function study(clips: Clip[], o: Pick<Wish, "find" | "signal"> & { 
 }
 
 export async function make(o: Wish): Promise<Film> {
-  const { clips, wants, canvas, signal, onStep } = o, took = { look: 0, music: 0, film: 0, check: 0 }, stop = () => signal.aborted;
-  const timed = async <T>(s: Step, job: () => Promise<T>): Promise<T> => { onStep(s, 0); await pause(); signal.throwIfAborted(); const t = now(); try { return await job(); } finally { took[s] = now() - t; } };
+  const { clips, canvas, signal, onStep } = o, took = { look: 0, music: 0, film: 0, check: 0 }, stop = () => signal.aborted;
+  let wants = o.wants;
+  const look = lookOf(wants.style, wants.look), timed = async <T>(s: Step, job: () => Promise<T>): Promise<T> => { onStep(s, 0); await pause(); signal.throwIfAborted(); const t = now(); try { return await job(); } finally { took[s] = now() - t; } };
   const [w, h] = await size(wants.shape), voice = wants.say.trim() && o.speak ? await o.speak(wants.say, wants.speaker).then((v) => (v.wave.length ? v : undefined)) : undefined;
   // A voice-over longer than the film makes the film longer, up to the next length there is.
   const seconds = voice ? Math.max(wants.seconds, LENGTHS.find((l) => l >= voice.seconds + VOICE_AT + 0.5) ?? 60) : wants.seconds;
@@ -97,7 +102,7 @@ export async function make(o: Wish): Promise<Film> {
   const notes: string[] = [];
   if (wants.say.trim() && o.speak && !voice) notes.push("The voice reads English letters and numbers only, so there is no voice-over.");
   let plan = await timed("look", async () => {
-    await Promise.all([...new Set([wants.style, "product", "talk"] as const)].flatMap(fontsOf).map((f) => document.fonts.load(f, `A${wants.words}${wants.end}`).catch(() => [])));
+    await Promise.all([...new Set([look, lookOf("product", wants.look), lookOf("talk", wants.look)].flatMap(fontsOf))].map((f) => document.fonts.load(f, `A${wants.words}${wants.end}${JSON.stringify(wants.cards)}`).catch(() => [])));
     const items = await study(clips, { ...o, talk: wants.style === "talk", onPart: (p) => onStep("look", p) });
     if (o.shots && !o.plan) { const p = exact(o.shots, items, { bpm: STYLES[wants.style].bpm, seed: wants.seed }); if (typeof p === "string") throw new Trouble(p); return p; }
     return o.plan ?? makePlan(items.filter((_, n) => !wants.out.includes(n + 1)), { style: wants.style, seconds, seed: wants.seed, inTurn: wants.inTurn, pace: wants.pace, least: voice && voice.seconds + VOICE_AT + 0.5 });
@@ -107,7 +112,13 @@ export async function make(o: Wish): Promise<Film> {
   if (!o.plan && !o.shots && wants.inTurn && wants.style !== "talk" && !inOrder(plan, items.map((i) => i.id))) notes.push("The clips couldn't all stay in your order: some are too short for it.");
   const all = changeAll(plan, items, [...rims, ...(o.asked ?? []).filter((c) => !rims.some((e) => e.do === c.do))], wants.seed);
   plan = all.plan; notes.push(...all.notes);
-  for (const c of o.changes ?? []) { const next: Plan | string = change(plan!, items, c, wants.seed); if (typeof next === "string") notes.push(next); else plan = next; }
+  // A card goes along with its shot. In a cut that is new, its number is meant in the new cut.
+  if (o.plan) wants = { ...wants, cards: moveCards(wants.cards, all.now) };
+  for (const c of o.changes ?? []) { const next = changeAll(plan, items, [c], wants.seed); notes.push(...next.notes); plan = next.plan; if (o.plan) wants = { ...wants, cards: moveCards(wants.cards, next.now) }; }
+  if (o.from && !o.plan) wants = { ...wants, cards: refit(wants.cards, o.from, plan) };
+  wants = settled(plan, wants);
+  const { placed: cards, notes: lost } = cardsOf(plan, wants);
+  notes.push(...lost);
 
   if (voice && voice.seconds + VOICE_AT > plan.seconds + 0.05) notes.push("The voice-over is longer than the film, so its end is cut off. Write fewer words, or make the film longer.");
 
@@ -118,7 +129,8 @@ export async function make(o: Wish): Promise<Film> {
     const listen = wants.captions && !voice && Boolean(o.hearWords);
     let own = wants.sound === "music" && wants.style !== "talk" && !listen ? undefined : await clipSound(plan, clips, stop);
     if (wants.captions && !o.said && (!kept || (o.hearWords && moreToHear(kept.plan, cut)))) {
-      if (voice) said = voice.words.map((x) => ({ ...x, at: x.at + VOICE_AT, to: x.to + VOICE_AT }));
+      if (voice && o.spoke) { const k = voice.seconds / o.spoke.long, at = (t: number) => VOICE_AT + (t - VOICE_AT) * k; said = o.spoke.words.map((x) => ({ ...x, at: at(x.at), to: at(x.to) })); }
+      else if (voice) said = voice.words.map((x) => ({ ...x, at: x.at + VOICE_AT, to: x.to + VOICE_AT }));
       else if (own && o.hearWords) { const heard = await o.hearWords(await mono16(own, cut.seconds), { signal, onPart: (p) => onStep("music", p * 0.8) }); said = kept ? [...said, ...onlyNew(heard, kept.plan, cut)].sort((a, b) => a.at - b.at) : heard; }
       signal.throwIfAborted();
       quiet = !said.length;
@@ -126,7 +138,7 @@ export async function make(o: Wish): Promise<Film> {
     }
     const mix = listen && said.length && wants.sound === "music" && wants.style !== "talk" ? { ...wants, sound: "both" as const } : wants;
     if (mix === wants && wants.sound === "music" && wants.style !== "talk") own = undefined;
-    const st = await track(plan, mix, clips, own, voice, signal), b = new AudioBuffer({ length: st.L.length, numberOfChannels: 2, sampleRate: RATE });
+    const st = await track(plan, mix, clips, own, voice, signal, cards), b = new AudioBuffer({ length: st.L.length, numberOfChannels: 2, sampleRate: RATE });
     b.copyToChannel(Float32Array.from(st.L), 0); b.copyToChannel(Float32Array.from(st.R), 1);
     return b;
   });
@@ -146,7 +158,7 @@ export async function make(o: Wish): Promise<Film> {
     await out.start();
     const playing = heard?.add(tune).then(() => heard.close());
     playing?.catch(() => {}); // seen below, once the pictures are done
-    const until = Math.min((WORD_BEATS * 60) / plan.bpm, plan.seconds * 0.4);
+    const until = titleFor(plan, wants);
     const frame = async (shot: Shot, n: number, c: Clip, pw: number, ph: number, nth: number, draw: ((b: ReturnType<typeof crop>) => void) | null) => {
       const cam = camera(shot, n, plan.fps, c.kind === "photo", style.land), at = shot.start + n, t = at / plan.fps;
       if (draw) { // a picture the clip lacks: the one before stays on the canvas, words and all
@@ -154,11 +166,13 @@ export async function make(o: Wish): Promise<Film> {
         draw(crop(pw, ph, w, h, cam.across, cam.down, cam.zoom));
         grade(pen, w, h, wants.style, wants, lightOf(c, shot));
         if (n === shot.frames - 1) keep.drawImage(canvas, 0, 0);
-        if (nth) join(pen, w, h, style.join, before, n, plan.fps, shot.frames, nth % 2 === 1);
-        const line = t < ends ? lineAt(rows, t) : undefined, title = wants.words.trim() && t < until;
-        if (title) big(pen, w, h, wants.words.trim(), wants.style, t, until - t);
-        else if (line) caption(pen, w, h, line, wants.style, t);
-        if (t >= ends) big(pen, w, h, wants.end.trim(), wants.style, t - ends, Infinity, true);
+        if (nth) join(pen, w, h, joinAt(plan, nth, wants.style, wants.join), before, n, plan.fps, shot.frames, nth % 2 === 1);
+        const line = t < ends ? lineAt(rows, t) : undefined, title = wants.words.trim() && t < until, card = cardAt(cards, t);
+        if (title) big(pen, w, h, wants.words.trim(), wants.style, look, t, until - t);
+        if (card) drawCard(pen, w, h, card.card, look, t - card.at, card.to - t, rows.length > 0);
+        if (line && !title) caption(pen, w, h, line, wants.style, wants.look, t);
+        const party = () => { if (wants.confetti && t >= endAt(plan)) confetti(pen, w, h, look, t - endAt(plan), wants.seed); };
+        if (t >= ends) big(pen, w, h, wants.end.trim(), wants.style, look, t - ends, Infinity, true, party); else party();
       }
       await film.add(t, 1 / plan.fps);
       if (at % 6 === 0) { onStep("film", at / plan.frames); await pause(); }
@@ -188,7 +202,7 @@ export async function make(o: Wish): Promise<Film> {
   const blob = new Blob([target.buffer!], { type: "video/mp4" });
   const wrong = await timed("check", () => check(blob, plan, Boolean(sound), signal));
   signal.throwIfAborted();
-  return { blob, plan, wants, said, quiet, notes, width: w, height: h, sound, left: clips.length - new Set(plan.shots.map((s) => s.item)).size, took, wrong };
+  return { blob, plan, wants, said, spoke: voice?.seconds, quiet, notes, width: w, height: h, sound, left: clips.length - new Set(plan.shots.map((s) => s.item)).size, took, wrong };
 }
 // How light a shot was filmed, from the looks nearest to it.
 const lightOf = (c: Clip, s: Shot) => c.item?.looks.reduce((a, b) => (Math.abs(b.at - s.from) < Math.abs(a.at - s.from) ? b : a))?.light ?? 0.5;

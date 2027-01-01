@@ -9,6 +9,7 @@ export type Change =
   | { do: "clip"; shot: number; clip: number; from?: number } | { do: "zoom"; shot: number; zoom: number }
   | { do: "open"; clip: number } | { do: "close"; clip: number };
 
+export const byShot = (c: Change): boolean => "shot" in c; // it names a shot of the film as it is seen: in a film cut anew that number is another shot
 const SHORTEST = 0.35;
 // Puts the shots one after the other again. On the beat where the film was on it: each keeps its number of beats.
 function laid(p: Plan, shots: (Omit<Shot, "start" | "frames"> & { long: number })[], beats: boolean): Plan {
@@ -16,7 +17,7 @@ function laid(p: Plan, shots: (Omit<Shot, "start" | "frames"> & { long: number }
   let at = 0;
   const out = shots.map(({ long, ...s }): Shot => { const a = at; at += beats ? Math.max(1, Math.round(long / beat)) * beat : Math.max(SHORTEST, long); const start = Math.round(a * p.fps); return { ...s, start, frames: Math.round(at * p.fps) - start }; });
   const frames = Math.round(at * p.fps);
-  return { ...p, shots: out, frames, seconds: frames / p.fps };
+  return { ...p, shots: out, frames, seconds: frames / p.fps, hand: true };
 }
 const onBeat = (p: Plan) => { const beat = (60 / p.bpm) * p.fps; return p.shots.every((s) => Math.abs(s.start / beat - Math.round(s.start / beat)) * beat <= 0.6); };
 const place = (i: Item, t: number) => i.looks.length ? i.looks.reduce((a, b) => (Math.abs(b.at - t) < Math.abs(a.at - t) ? b : a)) : { across: 0.5, down: 0.5 };
@@ -65,7 +66,8 @@ export function change(p: Plan, clips: Item[], c: Change, seed = 1): Plan | stri
 }
 
 // Several changes said at once: every shot number is the one the person sees now, before any of them is made.
-export function changeAll(p: Plan, clips: Item[], all: Change[], seed = 1): { plan: Plan; notes: string[] } {
+// now: where each of those shots is afterwards, 0 when it went out; the cards go along with it.
+export function changeAll(p: Plan, clips: Item[], all: Change[], seed = 1): { plan: Plan; notes: string[]; now: (shot: number) => number } {
   const notes: string[] = [], tagged = p.shots.map((s, i) => ({ ...s, was: i + 1 })); // the tag goes along with its shot
   let plan: Plan = { ...p, shots: tagged };
   const now = (n: number) => (plan.shots as typeof tagged).findIndex((s) => s.was === n) + 1, gone = (n: number) => n >= 1 && n <= p.shots.length && !now(n);
@@ -75,7 +77,9 @@ export function changeAll(p: Plan, clips: Item[], all: Change[], seed = 1): { pl
     const at = (n: number) => now(n) || n, got = change(plan, clips, c.do === "open" || c.do === "close" ? c : c.do === "swap" ? { ...c, shot: at(c.shot), with: at(c.with) } : { ...c, shot: at(c.shot) }, seed);
     if (typeof got === "string") notes.push(got); else plan = got;
   }
-  return { plan: { ...plan, shots: (plan.shots as typeof tagged).map(({ was: _, ...s }) => s) }, notes };
+  const places = (plan.shots as typeof tagged).map((s) => s.was);
+  if (all.every((c) => c.do === "open" || c.do === "close") && !p.hand) delete plan.hand; // the first and the last clip are kept in the wants
+  return { plan: { ...plan, shots: (plan.shots as typeof tagged).map(({ was: _, ...s }) => s) }, notes, now: (shot) => places.indexOf(shot) + 1 };
 }
 
 // A cut list written by hand, or by an AI through the studio: exactly these parts of these clips, one after the other.
@@ -93,5 +97,5 @@ export function exact(list: Exact[], clips: Item[], o: { bpm: number; fps?: numb
     shots.push({ item: i.id, from: i.kind === "photo" ? 0 : Math.max(0, e.from ?? 0), start: a, frames: Math.round(at * fps) - a, across: e.across ?? look.across, down: e.down ?? look.down, drift: i.kind === "photo" ? (["in", "left", "out", "right"] as const)[(n + (o.seed ?? 1)) % 4] : "in", ...(e.zoom && e.zoom > 1 ? { zoom: Math.min(3, e.zoom) } : {}) });
   }
   const frames = Math.round(at * fps);
-  return !shots.length || frames < fps ? "The film must be at least one second long." : at > 180 ? "180 seconds is the longest." : { fps, bpm: o.bpm, frames, seconds: frames / fps, shots };
+  return !shots.length || frames < fps ? "The film must be at least one second long." : at > 180 ? "180 seconds is the longest." : { fps, bpm: o.bpm, frames, seconds: frames / fps, shots, hand: true };
 }

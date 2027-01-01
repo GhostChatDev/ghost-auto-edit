@@ -12,6 +12,8 @@ Where the pictures, sounds and fonts come from. Add a line for everything you ad
 | Music | made by code in `src/edit/music/`, from our own ghost-coding-math-skills | MIT |
 | Example pictures in the app, test clips in `tests/clips` | made by code | same as this project |
 | Sounds of about 1,190 irregular words for the voice-over, `src/voice/odd.ts` (the voice itself is made by our own code) | [CMU Pronouncing Dictionary](http://www.speech.cs.cmu.edu/cgi-bin/cmudict), Copyright (C) 1993-2015 Carnegie Mellon University | BSD 2-clause: free in any app, this line and the notice in the file must stay |
+| Looks and card kinds (`src/edit/looks.ts`, `cards.ts`), and the wipe, circle and zoom between shots (written anew after [gl-transitions](https://github.com/gl-transitions/gl-transitions)) | our own Ghost Video Lab | MIT |
+| Handbook of the studio, `studio/handbook` | our own ghost-skills, [HyperFrames](https://github.com/heygen-com/hyperframes) by HeyGen, [Emil Kowalski's skills](https://github.com/emilkowalski/skills); what is from whom: `studio/handbook/SOURCES.md` | MIT, Apache-2.0, MIT; the licences are in `studio/handbook/licences` |
 | Running the small AI | [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) 1.31.1, unchanged | MIT |
 | Hearing words | [Whisper tiny](https://github.com/openai/whisper) by OpenAI, as ONNX from onnx-community | MIT |
 | Hearing whether somebody speaks | [Silero VAD](https://github.com/snakers4/silero-vad) 5 | MIT |

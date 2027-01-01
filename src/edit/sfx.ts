@@ -4,7 +4,8 @@ import { type Stage } from "./music/band.mjs";
 import { DRUMS } from "./music/instruments.mjs";
 import { fall, filter, mix, mono, noise, put, random, room, shaped, stage, tone } from "./music/sound.mjs";
 import type { Plan } from "./plan.ts";
-import { STYLES, type StyleId } from "./styles.ts";
+import { COUNT, FIRST, type Placed } from "./cards.ts";
+import { joinAt, STYLES, type Join, type StyleId } from "./styles.ts";
 
 export type Sound = "whoosh" | "soft" | "hit" | "pop" | "rise" | "click" | "shine";
 export type Cue = { at: number; sound: Sound; vol: number };
@@ -20,18 +21,26 @@ const MAKE: Record<Sound, (r: () => number) => Float64Array> = {
 };
 
 // Where a sound belongs. Few and quiet: one that is noticed every time is one too many.
-export function cues(p: Plan, o: { style: StyleId; words?: string; end?: string; endAt?: number; photos?: Set<number> }): Cue[] {
-  const s = STYLES[o.style], out: Cue[] = [], beat = 60 / p.bpm, kind: Sound = s.join === "melt" ? "soft" : s.join === "flash" ? "hit" : "whoosh";
+export function cues(p: Plan, o: { style: StyleId; words?: string; end?: string; endAt?: number; photos?: Set<number>; join?: Join | "style"; cards?: Placed[]; confetti?: boolean }): Cue[] {
+  const s = STYLES[o.style], out: Cue[] = [], beat = 60 / p.bpm;
   let last = -9;
   for (const [n, shot] of p.shots.entries()) {
-    const at = shot.start / p.fps;
-    if (!n || o.style === "talk") { if (shot.voice) out.push({ at: at - 0.1, sound: "pop", vol: 0.25 }); continue; }
-    if (at - last < beat * 4 - 0.01) continue; // at most one a bar
+    const at = shot.start / p.fps, join = joinAt(p, n, o.style, o.join), loud = n > 0 && join !== s.join && o.join !== "cut"; // a new part of the film is always heard
+    if (!n || (o.style === "talk" && !loud)) { if (shot.voice) out.push({ at: at - 0.1, sound: "pop", vol: 0.25 }); continue; }
+    if (at - last < beat * (loud ? 2 : 4) - 0.01) continue; // at most one a bar
     last = at;
+    const kind: Sound = join === "melt" || join === "glow" ? "soft" : join === "flash" ? "hit" : "whoosh";
     if (kind === "hit") out.push({ at, sound: "hit", vol: 0.3 });
-    else if (o.photos?.has(shot.item) && s.join === "cut") out.push({ at: at - 0.02, sound: "click", vol: 0.22 });
+    else if (o.photos?.has(shot.item) && join === "cut") out.push({ at: at - 0.02, sound: "click", vol: 0.22 });
     else out.push({ at: at - (kind === "soft" ? 0.45 : 0.21), sound: kind, vol: kind === "soft" ? 0.16 : 0.24 }); // its loudest moment is on the cut
   }
+  for (const { card, at } of o.cards ?? []) {
+    if (card.kind === "count") { for (let i = 0; i < FIRST(card); i++) out.push({ at: at + i * COUNT, sound: "pop", vol: 0.3 }); out.push({ at: at + FIRST(card) * COUNT, sound: "hit", vol: 0.34 }); }
+    else if (card.kind === "points") { for (let i = 0; i < (card.items?.length ?? 0); i++) out.push({ at: at + 0.3 + i * 0.24, sound: "pop", vol: 0.16 }); }
+    else if (card.kind === "number") out.push({ at, sound: "rise", vol: 0.12 }, { at: at + 1.15, sound: "shine", vol: 0.24 });
+    else out.push({ at: at + 0.04, sound: card.kind === "price" ? "shine" : "pop", vol: card.kind === "price" ? 0.26 : 0.2 });
+  }
+  if (o.confetti && o.endAt !== undefined) out.push({ at: o.endAt + 0.1, sound: "shine", vol: 0.24 });
   if (o.words?.trim()) out.push({ at: 0.08, sound: s.join === "melt" ? "shine" : "hit", vol: s.join === "melt" ? 0.18 : 0.3 });
   if (o.end?.trim() && o.endAt !== undefined) { if (o.endAt > 1.2 && s.join !== "melt" && o.style !== "talk") out.push({ at: o.endAt - 1.08, sound: "rise", vol: 0.16 }); out.push({ at: o.endAt, sound: s.join === "melt" || o.style === "product" ? "shine" : "hit", vol: 0.3 }); }
   return out.map((c) => ({ ...c, at: Math.max(0, c.at) })).sort((a, b) => a.at - b.at);

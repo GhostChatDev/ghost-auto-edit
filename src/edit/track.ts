@@ -1,4 +1,5 @@
 // The film's whole sound: music, effects, the clips' own sound and the voice-over, made and mixed on the device.
+import { homes, placeCards, type Placed } from "./cards.ts";
 import { mixDown, type Two } from "./mix.ts";
 import type { Stage } from "./music/band.mjs";
 import { sounds, type Clip } from "./open.ts";
@@ -11,6 +12,11 @@ import type { Word } from "./words.ts";
 export const VOICE_AT = 0.5; // the voice-over begins a moment after the film
 export const END_FOR = 2.4; // how long the closing words stay, in seconds
 export const endAt = (p: Plan) => Math.max(0, p.seconds - Math.min(END_FOR, p.seconds * 0.4));
+const WORD_BEATS = 6; // how long the words at the start stay
+export const titleFor = (p: Plan, w: Pick<Wants, "words">) => (w.words.trim() ? Math.min((WORD_BEATS * 60) / p.bpm, p.seconds * 0.4) : 0);
+const free = (p: Plan, w: Pick<Wants, "words" | "end">) => ({ after: titleFor(p, w), before: w.end.trim() ? endAt(p) : undefined }); // between the words at the start and at the end
+export const settled = (p: Plan, w: Wants): Wants => ({ ...w, cards: homes(w.cards, p, free(p, w)) });
+export const cardsOf = (p: Plan, w: Pick<Wants, "words" | "end" | "cards">) => placeCards(w.cards, p, free(p, w));
 export type Voice = { wave: ArrayLike<number>; words: Word[]; seconds: number };
 
 // Which piece of which clip is heard when. Shots that go on with the same sound are one piece, or a cut would click.
@@ -58,7 +64,7 @@ async function songBeside(w: Wants, seconds: number, signal: AbortSignal): Promi
   } catch { signal.throwIfAborted(); return songFor(w.style, seconds, w.seed + w.song); }
 }
 
-export async function track(p: Plan, w: Wants, clips: Clip[], own: Two | undefined, voice: Voice | undefined, signal: AbortSignal): Promise<Stage> {
+export async function track(p: Plan, w: Wants, clips: Clip[], own: Two | undefined, voice: Voice | undefined, signal: AbortSignal, cards: Placed[] = []): Promise<Stage> {
   const music = w.sound === "clips" ? undefined : await songBeside(w, p.seconds, signal), photos = new Set(clips.filter((c) => c.kind === "photo").map((c) => c.id));
-  return mixDown({ seconds: p.seconds, music, effects: w.effects ? effects(cues(p, { style: w.style, words: w.words, end: w.end, endAt: endAt(p), photos }), p.seconds, w.seed) : undefined, clips: own, voice: voice && { wave: voice.wave, at: VOICE_AT } });
+  return mixDown({ seconds: p.seconds, music, effects: w.effects ? effects(cues(p, { style: w.style, words: w.words, end: w.end, endAt: endAt(p), photos, join: w.join, cards, confetti: w.confetti }), p.seconds, w.seed) : undefined, clips: own, voice: voice && { wave: voice.wave, at: VOICE_AT } });
 }

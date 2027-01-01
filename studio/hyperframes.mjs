@@ -1,17 +1,18 @@
 // A film of this studio as a HyperFrames project: one HTML page with every shot as its own clip, the words as text that can be
-// changed, and the sound as it was mixed. The cut is the same; the styles' colours and melts are left to whoever goes on with it.
+// changed, the moving cards drawn as in the film, and the sound as it was mixed. The cut is the same; the styles' colours and the
+// changes between shots are left to whoever goes on with it.
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { STYLES, captionLines, endAt } from './engine/brain.mjs';
+import { STYLES, captionLines, cardsOf, endAt, lookOf, titleFor } from './engine/brain.mjs';
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const FONT = { '"Archivo Black"': 'archivo-black-latin-400-normal', Fraunces: 'fraunces-latin-600-normal', '"Baloo 2"': 'baloo-2-latin-700-normal', '"Space Grotesk"': 'space-grotesk-latin-700-normal' };
-export const fontOf = (style) => Object.entries(FONT).find(([name]) => STYLES[style].words.font.startsWith(name));
+const FONT = { '"Archivo Black"': 'archivo-black-latin-400-normal', Fraunces: 'fraunces-latin-600-normal', '"Baloo 2"': 'baloo-2-latin-700-normal', '"Space Grotesk"': 'space-grotesk-latin-700-normal', '"Inter"': 'inter-latin-800-normal', '"Source Serif 4"': 'source-serif-4-latin-700-normal' };
+export const fontOf = (look) => Object.entries(FONT).find(([name]) => look.font.startsWith(name));
 const r3 = (x) => +x.toFixed(3);
 
 export function page(m, names, places) {
-  const { plan, wants, said = [], width: W, height: H } = m, style = STYLES[wants.style], fps = plan.fps, tall = H > W * 1.5, longest = Math.max(...`${wants.words} ${wants.end}`.split(/\s+/).map((w) => w.length)), px = Math.round(Math.min(W, H) * style.words.size * (longest > 9 ? 9 / longest : 1)), ends = wants.end.trim() ? endAt(plan) : Infinity, moves = [];
+  const { plan, wants, said = [], width: W, height: H } = m, look = lookOf(wants.style, wants.look), dressed = wants.look !== 'style', font = fontOf(look)[0], middle = STYLES[wants.style].words.place === 'middle', { placed } = cardsOf(plan, wants), fps = plan.fps, tall = H > W * 1.5, longest = Math.max(...`${wants.words} ${wants.end}`.split(/\s+/).map((w) => w.length)), px = Math.round(Math.min(W, H) * look.size * (longest > 9 ? 9 / longest : 1)), ends = wants.end.trim() ? endAt(plan) : Infinity, moves = [];
   const shots = plan.shots.map((s, i) => {
     const p = places[i], id = `shot-${i + 1}`, a = r3(s.start / fps), long = r3((s.start + s.frames) / fps - a), at = `data-start="${a}" data-duration="${long}" data-track-index="0"`, src = `assets/${names[s.item - 1]}`, [first, ...then] = p.at;
     moves.push(`tl.set("#${id}-in", { x: ${first.x}, y: ${first.y}, scale: ${first.scale} }, ${a});`);
@@ -21,36 +22,39 @@ export function page(m, names, places) {
       ? `      <div class="move" id="${id}-in"><img id="${id}" class="clip" ${at} src="${src}" alt="" ${size} /></div>`
       : `      <div class="move" id="${id}-in"><video id="${id}" class="clip" ${at} data-media-start="${r3(s.from)}" src="${src}" muted playsinline ${size}></video></div>`;
   });
-  const until = r3(Math.min((8 * 60) / plan.bpm, plan.seconds * 0.4)), text = [];
+  const until = r3(titleFor(plan, wants)), text = [];
   if (wants.words.trim()) { text.push(`      <h1 id="title" class="clip title" data-start="0" data-duration="${until}" data-track-index="1"><span>${esc(wants.words.trim())}</span></h1>`); moves.push(`tl.from("#title span", { y: ${Math.round(px * 0.5)}, opacity: 0, duration: 0.35, ease: "power3.out" }, 0.1);`); }
-  if (ends < Infinity) { text.push(`      <div id="end" class="clip end" data-start="${r3(ends)}" data-duration="${r3(plan.seconds - ends)}" data-track-index="2"><span>${esc(wants.end.trim())}</span></div>`); moves.push(`tl.from("#end", { backgroundColor: "rgba(8,6,14,0)", duration: 0.35 }, ${r3(ends)});`, `tl.from("#end span", { y: ${Math.round(px * 0.5)}, opacity: 0, duration: 0.35, ease: "power3.out" }, ${r3(ends + 0.1)});`); }
+  if (ends < Infinity) { text.push(`      <div id="end" class="clip end" data-start="${r3(ends)}" data-duration="${r3(plan.seconds - ends)}" data-track-index="2"><span>${esc(wants.end.trim())}</span></div>`); moves.push(`tl.from("#end", { backgroundColor: "${dressed ? `${look.panel}00` : 'rgba(8,6,14,0)'}", duration: 0.35 }, ${r3(ends)});`, `tl.from("#end span", { y: ${Math.round(px * 0.5)}, opacity: 0, duration: 0.35, ease: "power3.out" }, ${r3(ends + 0.1)});`); }
   for (const [n, l] of (wants.captions ? captionLines(said, plan.seconds) : []).entries()) if (l.at < ends && !(wants.words.trim() && l.at < until)) text.push(`      <p id="caption-${n + 1}" class="clip caption" data-start="${r3(l.at)}" data-duration="${r3(Math.min(l.to, ends) - l.at)}" data-track-index="3"><span>${esc(l.words.map((w) => w.text).join(' '))}</span></p>`);
+  const canvas = placed.length || wants.confetti ? `\n      <canvas id="cards" class="clip cards" data-start="0" data-duration="${r3(plan.seconds)}" data-track-index="4" width="${W}" height="${H}"></canvas>` : '';
+  if (canvas) moves.push(`const draw = window.overlay(document.getElementById("cards"), ${JSON.stringify({ look, placed, captions: wants.captions && said.length > 0, confetti: wants.confetti ? endAt(plan) : null, seed: wants.seed }).replace(/</g, '\\u003c')});`, `tl.to({ t: 0 }, { t: 1, duration: ${r3(plan.seconds)}, ease: "none", onUpdate: () => draw(tl.time()) }, 0);`, 'draw(0);');
   return `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=${W}, height=${H}" />
     <title>${esc(wants.words.trim() || 'A film')}</title>
-    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>${canvas ? '\n    <script src="assets/cards.js"></script>' : ''}
     <style>
-      @font-face { font-family: ${fontOf(wants.style)[0]}; font-weight: ${style.words.weight}; src: url("assets/words.woff2") format("woff2"); }
+      @font-face { font-family: ${font}; font-weight: ${look.weight}; src: url("assets/words.woff2") format("woff2"); }
       * { margin: 0; padding: 0; box-sizing: border-box; }
       body { background: #000; }
-      #root { position: relative; width: ${W}px; height: ${H}px; overflow: hidden; background: #000; color: #fff; font-family: ${fontOf(wants.style)[0]}, sans-serif; font-weight: ${style.words.weight}; }
+      #root { position: relative; width: ${W}px; height: ${H}px; overflow: hidden; background: #000; color: #fff; font-family: ${font}, sans-serif; font-weight: ${look.weight}; }
       .move { position: absolute; left: 0; top: 0; transform-origin: 0 0;${wants.colour || wants.light ? ` filter: saturate(${r3(1 + wants.colour)}) brightness(${r3(1 + wants.light * 0.3)});` : ''} }
       .move > * { display: block; max-width: none; }
       .end span { text-wrap: balance; }
       .title, .end, .caption { position: absolute; display: grid; text-align: center; font-size: ${px}px; line-height: 1.12; }
-      .title { left: ${Math.round(W * 0.1)}px; width: ${Math.round(W * 0.8)}px; ${style.words.place === 'middle' ? `top: ${Math.round(H * (tall ? 0.15 : 0.1))}px; height: ${Math.round(H * (tall ? 0.6 : 0.8))}px; place-items: center;` : `top: ${Math.round(H * (tall ? 0.34 : 0.38))}px; height: ${Math.round(H * (tall ? 0.4 : 0.5))}px; place-items: end start; text-align: left;`}${style.words.caps ? ' text-transform: uppercase;' : ''} }
-      .title span { text-wrap: balance; ${style.words.bar ? `background: ${style.words.bar}; color: #16130a; padding: 0.1em 0.2em; -webkit-box-decoration-break: clone; box-decoration-break: clone;` : 'text-shadow: 0 0 0.5em rgba(0,0,0,.7);'} }
-      .end { inset: 0; place-items: center; padding: 10%; background-color: rgba(8,6,14,.62);${style.words.caps ? ' text-transform: uppercase;' : ''} }
+      .title { left: ${Math.round(W * 0.1)}px; width: ${Math.round(W * 0.8)}px; ${middle ? `top: ${Math.round(H * (tall ? 0.15 : 0.1))}px; height: ${Math.round(H * (tall ? 0.6 : 0.8))}px; place-items: center;` : `top: ${Math.round(H * (tall ? 0.34 : 0.38))}px; height: ${Math.round(H * (tall ? 0.4 : 0.5))}px; place-items: end start; text-align: left;`}${look.caps ? ' text-transform: uppercase;' : ''} }
+      .title span { text-wrap: balance; ${look.bar ? `background: ${look.bar}; color: ${look.on}; padding: 0.1em 0.2em; -webkit-box-decoration-break: clone; box-decoration-break: clone;` : `color: ${look.on}; text-shadow: 0 0 ${look.glow ? `0.4em ${look.accent}` : '0.5em rgba(0,0,0,.7)'};`} }
+      .end { inset: 0; place-items: center; padding: 10%; background-color: ${dressed ? `${look.panel}db; color: ${look.ink}` : 'rgba(8,6,14,.62)'};${look.caps ? ' text-transform: uppercase;' : ''} }
+      .cards { position: absolute; inset: 0; }
       .caption { left: 10%; width: 80%; top: ${Math.round(H * (tall ? 0.6 : 0.78))}px; height: ${Math.round(H * 0.12)}px; place-items: end center; font-size: ${Math.round(Math.min(W, H) * 0.06)}px; text-shadow: 0 0 0.3em #000, 0 0 0.15em #000; }
     </style>
   </head>
   <body>
     <div id="root" data-composition-id="main" data-start="0" data-duration="${r3(plan.seconds)}" data-width="${W}" data-height="${H}">
 ${shots.join('\n')}
-${text.join('\n')}
+${text.join('\n')}${canvas}
       <audio id="sound" data-start="0" data-duration="${r3(plan.seconds)}" data-track-index="9" data-volume="1" src="assets/sound.wav"></audio>
     </div>
     <script>
@@ -70,8 +74,10 @@ export function project(m, files, places, to, { copy }) {
   if (!existsSync(join(to, 'assets'))) mkdirSync(join(to, 'assets'), { recursive: true });
   const names = files.map((f, i) => `clip-${i + 1}${extname(f).toLowerCase()}`);
   for (const i of new Set(m.plan.shots.map((s) => s.item - 1))) copy(files[i], join(to, 'assets', names[i]));
-  copy(fileURLToPath(new URL(`./engine/fonts/${fontOf(m.wants.style)[1]}.woff2`, import.meta.url)), join(to, 'assets/words.woff2'));
+  const ours = (f) => fileURLToPath(new URL(`./engine/${f}`, import.meta.url));
+  copy(ours(`fonts/${fontOf(lookOf(m.wants.style, m.wants.look))[1]}.woff2`), join(to, 'assets/words.woff2'));
+  copy(ours('cards.js'), join(to, 'assets/cards.js'));
   writeFileSync(join(to, 'index.html'), page(m, names, places));
   writeFileSync(join(to, 'hyperframes.json'), `${JSON.stringify({ paths: { blocks: 'compositions', components: 'compositions/components', assets: 'assets' } }, null, 2)}\n`);
-  return `Wrote a HyperFrames project: ${to}/index.html, ${m.plan.shots.length} shots, ${m.plan.seconds.toFixed(1)} s. The words are plain text in it; the cut and the sound are the film's. The style's colours and melts are not in it.\nCheck it: cd ${to} && npx hyperframes lint\nMake the video: npx hyperframes render (needs Node 22, Chrome and ffmpeg, and the internet once for gsap).`;
+  return `Wrote a HyperFrames project: ${to}/index.html, ${m.plan.shots.length} shots, ${m.plan.seconds.toFixed(1)} s. The words are plain text in it; the cut, the moving cards and the sound are the film's. The style's colours and the changes between shots are not in it: handbook {"parts":"transition"} finds ready ones.\nCheck it: cd ${to} && npx hyperframes lint\nMake the video: npx hyperframes render (needs Node 22, Chrome and ffmpeg, and the internet once for gsap).`;
 }

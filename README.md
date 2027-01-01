@@ -12,6 +12,8 @@ Photos and videos in, a finished film out. It runs on the phone or computer itse
 - **Ready prompts:** tap one, or type what you want. What stands in quotes is taken word for word, and what the app did not understand it says.
 - **Exact changes:** "Shot 3 shows clip 2 from 0:04", "Swap shots 1 and 4", "Make shot 2 3 seconds". The other shots stay as they were. The same by tapping a shot.
 - **Sound made of math:** the music, the effects on the cuts and the voice-over (a woman's, a man's or a robot's). No recordings, no service. The voice reads English.
+- **Moving cards:** a name, a price, a quote, points, a number, a countdown, a chart or a few words. Each comes in with its shot and goes again.
+- **Six looks for the words** (neon, paper cut, blueprint, keynote, magazine, sports), changes between the shots (wipe, circle, zoom, whip, glow and more) and confetti.
 - **Captions** of the voice-over or of what people say in the clips, to correct by hand.
 
 ## Is there AI in it?
@@ -35,7 +37,7 @@ npm run dev
 On a phone the page must come from an `https` address: phones allow video making only there.
 
 ## For an AI that works for you
-`studio/` is the same editor as a command and as an MCP server, for Ghost Code or any other AI that may use your computer. `npm run studio` builds it into `dist/studio`. How to use it: [studio/SKILL.md](studio/SKILL.md). It can also write a film as a HyperFrames project, to go on with it there.
+`studio/` is the same editor as a command and as an MCP server, for Ghost Code or any other AI that may use your computer. `npm run studio` builds it into `dist/studio`. How to use it: [studio/SKILL.md](studio/SKILL.md). It can also write a film as a HyperFrames project, to go on with it there. Its handbook holds 23 short guides on editing, motion and titles, and a list of 452 ready HyperFrames parts; what came from where: [CREDITS.md](CREDITS.md).
 
 ```json
 { "mcpServers": { "ghost-auto-edit": { "command": "node", "args": ["/path/to/dist/studio/mcp.mjs"], "env": { "AUTO_EDIT_FOLDER": "/path/where/films/go" } } } }
@@ -54,11 +56,12 @@ On a phone the page must come from an `https` address: phones allow video making
 | Place | What |
 |---|---|
 | `src/edit/` | The editor: `measure` what a picture tells, `plan` which moment when, `change` one exact change, `ask` a sentence becomes wants and changes, `styles`, `prompts`, `paint` colours, words and joins, `make` the film |
+| `src/edit/looks.ts`, `cards.ts`, `draw-cards.ts` | The looks, the cards, when they come and how they are drawn |
 | `src/edit/song.ts`, `sfx.ts`, `mix.ts`, `track.ts`, `music/` | Music, effects and the mix |
 | `src/voice/` | The voice made of math |
 | `src/ai/`, `scripts/models.ts` | Captions and faces on the device |
 | `src/app/` | The screens |
-| `studio/` | The command, the MCP server and the HyperFrames project |
+| `studio/` | The command, the MCP server, the HyperFrames project and the handbook (`npm run handbook` fetches it anew) |
 | `page/` | The same app as one page in one file (`npm run page`), without the small models |
 | `tests/edit-*`, `ai-*`, `voice-*` | The checks. Some make real films in a browser |
 

@@ -9,6 +9,9 @@ export const PROMPTS: { name: string; text: string }[] = [
   { name: "Talking clip", text: "Talking video for Shorts, 60 seconds. Cut out the pauses. Keep my voice. Add captions." },
   { name: "Hype edit", text: 'Music video, 15 seconds, faster, more colour. Title "Watch this".' },
   { name: "Old film look", text: 'Travel style, black and white, slow cuts, no effects. Title "Once upon a time".' },
+  { name: "Price and points", text: 'Promo video for Reels, 15 seconds, sports look. Title "New bags". Points "Light, Strong, Dry inside". Price "$29" for "Travel bag". End with "Order now". Confetti.' },
+  { name: "Happy customer", text: 'Product video, square, 15 seconds, magazine look. Quote "Best bread in town" by "Ben, a customer". Name "Ana Cruz, baker". Circle transitions. End with "See you tomorrow".' },
+  { name: "Opening day", text: 'Music video, 15 seconds, neon look, zoom transitions. Countdown from 3 to "We are open". End with "Come by". Confetti.' },
 ];
 // For a film that is there already: exact, by the number of the shot.
 export const FIXES: { name: string; text: string }[] = [
@@ -19,6 +22,10 @@ export const FIXES: { name: string; text: string }[] = [
   { name: "Longer", text: "Make shot 4 longer" },
   { name: "Take out", text: "Take out shot 6" },
   { name: "Closer", text: "Zoom in on shot 2" },
+  { name: "Name on a shot", text: 'Name "Ana Cruz, baker" in shot 2' },
+  { name: "Price on a shot", text: 'Price "$12" for "Blue mug" in shot 3' },
+  { name: "Words on a shot", text: 'Words "Made by hand" in shot 4' },
+  { name: "Other look", text: "Neon look and whip transitions" },
   { name: "Other song", text: "Another song" },
   { name: "Brighter", text: "Brighter and warmer" },
 ];

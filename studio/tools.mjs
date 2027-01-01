@@ -1,11 +1,13 @@
 // What the studio can do, for the plain command (studio.mjs) and for MCP (mcp.mjs). Each tool: what it says of itself, its
 // arguments, and the work. Films are made by the same engine as in the app (engine/index.html), in a Chrome without a window.
+import { randomUUID } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FIXES, LENGTHS, PROMPTS, STYLES, STYLE_IDS, WANTS, ask } from './engine/brain.mjs';
+import { CARDS, CARD_KINDS, FIXES, JOIN_IDS, LENGTHS, LOOKS, LOOK_IDS, PROMPTS, STYLES, STYLE_IDS, WANTS, ask, mixed } from './engine/brain.mjs';
 import { openPage } from './chrome.mjs';
 import { hasFfmpeg, measure, probe, readable, shrink, withAac } from './ffmpeg.mjs';
+import { handbook } from './handbook.mjs';
 import { project } from './hyperframes.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ENGINE = join(HERE, 'engine/index.html');
@@ -13,10 +15,15 @@ class Refused extends Error {}
 const no = (text) => { throw new Refused(text); };
 const str = (says, more = {}) => ({ type: 'string', description: says, ...more }), num = (says, more = {}) => ({ type: 'number', description: says, ...more }), bool = (says) => ({ type: 'boolean', description: says });
 const FILES = { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 20, description: 'Photos and videos on this computer, 1 to 20. The first is clip 1.' };
+const CARD = { type: 'object', additionalProperties: false, required: ['kind'], properties: {
+  kind: str(CARD_KINDS.map((k) => `${k}: ${CARDS[k].says.toLowerCase()}`).join('; '), { enum: CARD_KINDS }), shot: num('The shot it comes in with; 0 or left out: where it fits', { minimum: 0, maximum: 400 }), text: str('The main words; for number the number itself, "1,200+"; for count the last word', { maxLength: 160 }),
+  sub: str('Smaller words: who that is, who said it, what costs it, what is counted', { maxLength: 100 }), items: { type: 'array', items: str('A point, or the name of a bar', { maxLength: 60 }), maxItems: 6, description: 'points: up to 4; bars: up to 6 names' }, values: { type: 'array', items: num('A bar', { minimum: 0 }), maxItems: 6, description: 'bars: one number for each name' },
+  from: num('count: the first number', { minimum: 1, maximum: 9 }), seconds: num('How long it stays, else as long as it takes to read', { minimum: 1, maximum: 20 }) } };
 const WANT = {
   type: 'object', additionalProperties: false, description: 'The same as the prompt, as exact values. Wins over the prompt.',
   properties: {
-    style: str('The look, the music and the rhythm', { enum: STYLE_IDS }), shape: str('upright 1080x1920, square 1080x1080, wide 1920x1080', { enum: ['upright', 'square', 'wide'] }), seconds: num('The longest the film may be', { enum: LENGTHS }),
+    style: str('The look, the music and the rhythm', { enum: STYLE_IDS }), look: str(`How words and cards look. style: as the style has it; ${LOOK_IDS.slice(1).map((l) => `${l}: ${LOOKS[l].says.toLowerCase()}`).join('; ')}`, { enum: LOOK_IDS }), join: str('How one shot becomes the next. style: as the style has it, with its second kind where a new part begins', { enum: ['style', ...JOIN_IDS] }),
+    cards: { type: 'array', items: CARD, maxItems: 12, description: 'Moving cards over the film, one at a time. In change_film this is the whole new list.' }, confetti: bool('Confetti at the end'), shape: str('upright 1080x1920, square 1080x1080, wide 1920x1080', { enum: ['upright', 'square', 'wide'] }), seconds: num('The longest the film may be', { enum: LENGTHS }),
     words: str('Big words at the start', { maxLength: 80 }), end: str('Big words at the end', { maxLength: 80 }), say: str('Voice-over, spoken by a voice made of math', { maxLength: 400 }), speaker: str('Who speaks', { enum: ['her', 'him', 'robot'] }),
     sound: str("music; both: music and the clips' own sound; clips: no music", { enum: ['music', 'both', 'clips'] }), effects: bool('Small sounds on the cuts'), captions: bool('Captions, from the voice-over or from `said`'),
     pace: num('-1 slower cuts, 0, 1 faster', { enum: [-1, 0, 1] }), inTurn: bool('Keep the clips in the order given'), out: { type: 'array', items: num('Clip', { minimum: 1, maximum: 20 }), maxItems: 20, description: 'Clips that stay out, by number' }, open: num('The clip that opens the film, 0: the best', { minimum: 0, maximum: 20 }), close: num('The clip that ends it, 0: the best', { minimum: 0, maximum: 20 }), light: num('-1 darker to 1 brighter', { minimum: -1, maximum: 1 }), warm: num('-1 cooler to 1 warmer', { minimum: -1, maximum: 1 }), colour: num('-1 black and white to 1 strong', { minimum: -1, maximum: 1 }), seed: num('Another number: another song and another choice', { minimum: 1, maximum: 9999 }),
@@ -53,11 +60,14 @@ function memory(film) {
   if (p === resolve(film) || !existsSync(p)) no(`${film}: no ${basename(p)} beside it. Only films made by this studio can be changed; make one with make_film.`);
   let m; try { m = JSON.parse(readFileSync(p, 'utf8')); } catch { no(`${p} can't be read.`); }
   if (m.made !== 'ghost-auto-edit' || !m.plan?.shots || !Array.isArray(m.files)) no(`${p} is not a film of this studio.`);
+  m.wants = { ...WANTS, ...m.wants };
   return m;
 }
 // The person's own files are never written over, and nothing else that this studio did not make.
 const real = (p) => { try { return realpathSync(p); } catch { return p; } };
 const ours = (out) => { try { return JSON.parse(readFileSync(jsonOf(out), 'utf8')).made === 'ghost-auto-edit'; } catch { return false; } };
+const SHEET = Buffer.from('made by ghost-auto-edit'), mine = (p) => { try { return readFileSync(p).subarray(0, 64).includes(SHEET); } catch { return false; } }; // a picture of this studio says so in a comment at its start
+const signed = (jpeg) => Buffer.concat([jpeg.subarray(0, 2), Buffer.from([0xff, 0xfe, 0, SHEET.length + 2]), SHEET, jpeg.subarray(2)]);
 const sheetOf = (out) => out.replace(/\.mp4$/i, '.sheet.jpg');
 function free(out, files) {
   const own = new Set(files.map(real));
@@ -88,7 +98,7 @@ async function withClips(files, ctx, job) {
 async function take(page, size, to) { const parts = [], step = 6_000_000; for (let at = 0; at < size; at += step) parts.push(Buffer.from(await page.run('piece', at, step), 'base64')); mkdirSync(dirname(to), { recursive: true }); writeFileSync(to, Buffer.concat(parts)); }
 
 async function film(files, to, want, ctx, extra = {}) {
-  const t = Date.now(), out = to.replace(/\.mp4$/i, '.part.mp4'); // takes its name when it is whole: a film that is there stays until then
+  const t = Date.now(), out = join(dirname(to), `.${basename(to, extname(to))}.${process.pid}.${randomUUID().slice(0, 8)}.part.mp4`); // takes its name when it is whole: a film that is there stays until then
   try { return await withClips(files, ctx, async (page) => {
     const f = await page.run('film', want).catch((e) => { throw ctx.signal?.aborted || /^(Chrome|The engine)/.test(e.message) ? e : new Refused(e.message); });
     await take(page, f.bytes, out);
@@ -98,16 +108,17 @@ async function film(files, to, want, ctx, extra = {}) {
     const sheet = sheetOf(to), size = statSync(out).size;
     ctx.signal?.throwIfAborted();
     renameSync(out, to);
-    writeFileSync(sheet, Buffer.from(f.sheet, 'base64'));
+    writeFileSync(sheet, signed(Buffer.from(f.sheet, 'base64')));
     writeFileSync(jsonOf(to), JSON.stringify({ made: 'ghost-auto-edit', version: 1, files, wants: f.wants, plan: f.plan, said: f.said, width: f.width, height: f.height }, null, 1));
     const lines = [`Made ${to}: ${s1(f.plan.seconds)}, ${f.width} x ${f.height}, ${f.plan.shots.length} shots, style ${STYLES[f.wants.style].name}, ${(size / 1e6).toFixed(1)} MB, in ${Math.round((Date.now() - t) / 1000)} s.`,
-      ...(extra.read ? readBack(extra.read) : []), ...f.notes.map((x) => `Not done: ${x}`),
+      ...(extra.read ? readBack(extra.read) : []), ...[...f.notes, ...(extra.notes ?? [])].map((x) => `Mind: ${x}`),
       ...(f.plan.seconds < f.wants.seconds * 0.6 && !want.shots && !want.plan ? ['Shorter than asked: with these clips a longer film would drag. More clips make a longer one; your own `shots` or a slower pace too.'] : []), ...(f.left ? [`${f.left} clip(s) are not in it: nearly the same as another, too short, or no room.`] : []), ...(f.quiet ? ['No captions: there is no voice-over, and no words were given in `said`.'] : []),
       ...(big && !small ? [`It is bigger than ${extra.mb} MB, and ${hasFfmpeg() ? 'so small it would look bad: make it shorter' : 'only ffmpeg can make it smaller'}.`] : []), ...(!aac ? ['Its sound is Opus, which some apps play silent: install ffmpeg for AAC.'] : []), `Checks: ${f.wrong.length ? `NOT GOOD: ${f.wrong.join('; ')}` : 'length, every shot, sound: good'}.`, shotTable(f.plan, files), `Look at the picture of its shots before you hand it over: ${sheet}`, `To change it: change_film {"film":"${to}", "prompt":"Another moment for shot 3"}`];
     return { text: lines.join('\n'), pictures: [sheet], ok: !f.wrong.length };
   }); } finally { rmSync(out, { force: true }); }
 }
 const readBack = (a) => [...(a.did.length ? [`Understood: ${a.did.join('; ')}.`] : []), ...(a.unsure.length ? [`NOT understood, so not done: ${a.unsure.join('; ')}.`] : [])];
+const homeless = (w) => (w.cards ? { ...w, cards: w.cards.map((c) => ({ shot: 0, ...c })) } : w); // a card without a shot gets one when the film is cut
 const CUT = ['style', 'seconds', 'pace', 'inTurn', 'out', 'seed'];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -116,26 +127,27 @@ export const TOOLS = [
     args: { type: 'object', additionalProperties: false, required: ['files'], properties: { files: FILES, sheet: str('Where the picture goes, ending in .jpg (else clips.sheet.jpg in the current folder)') } },
     run: async ({ files, sheet }, ctx) => { const to = resolve(sheet ?? 'clips.sheet.jpg'), list = filesOf(files);
       if (!/\.jpe?g$/i.test(to)) no('sheet must end in .jpg.');
-      if (list.map(real).includes(real(to)) || (existsSync(to) && !/\.sheet\.jpe?g$/i.test(to))) no(`${to} is there already; give the picture another name.`);
+      if (list.map(real).includes(real(to)) || (existsSync(to) && !mine(to))) no(`${to} is there already; give the picture another name.`);
       return withClips(list, ctx, async (page, seen) => {
       const r = await page.run('study');
-      mkdirSync(dirname(to), { recursive: true }); writeFileSync(to, Buffer.from(r.sheet, 'base64'));
+      mkdirSync(dirname(to), { recursive: true }); writeFileSync(to, signed(Buffer.from(r.sheet, 'base64')));
       return { pictures: [to], text: seen.map((c, i) => `clip ${c.clip}: ${c.name}, ${c.kind === 'photo' ? 'photo' : s1(c.seconds)}, ${c.width} x ${c.height}${c.kind === 'video' ? `, ${c.sound ? (r.clips[i].speech.length ? `sound or speech at ${r.clips[i].speech.slice(0, 12).map(([a, b]) => `${a}-${b}`).join(', ')}` : 'sound, nobody speaks') : 'no sound'}; best moments ${r.clips[i].best.map((b) => `${b.at} s (${b.points})`).join(', ')}` : ''}${r.clips[i].light < 0.2 ? '; dark' : ''}`).join('\n') };
     }); } },
   { name: 'make_film', long: true, says: 'Makes a film from photos and videos: chooses the best moments, cuts them on the beat, adds music, effects, words and a voice-over made by math. Say it with `prompt`, with exact `wants`, or give every shot yourself in `shots`. Gives the .mp4, a picture of its shots and a .film.json it can be changed by.',
     args: { type: 'object', additionalProperties: false, required: ['files', 'out'], properties: { files: FILES, out: OUT, prompt: PROMPT, wants: WANT, shots: SHOTS, changes: CHANGES, said: SAID, max_mb: MB } },
-    run: async ({ files, out, prompt = '', wants = {}, shots, changes = [], said, max_mb: mb }, ctx) => { const a = ask(prompt), list = filesOf(files), to = free(outOf(out), list); return film(list, to, { wants: { ...WANTS, ...a.wants, ...wants, ...(said?.length ? { captions: true } : {}) }, asked: a.changes, changes, shots, said: said?.length ? said : undefined }, ctx, { read: prompt ? a : null, mb }); } },
+    run: async ({ files, out, prompt = '', wants = {}, shots, changes = [], said, max_mb: mb }, ctx) => { const a = ask(prompt), list = filesOf(files), to = free(outOf(out), list); return film(list, to, { wants: { ...mixed(WANTS, a), ...homeless(wants), ...(said?.length ? { captions: true } : {}) }, asked: a.changes, changes, shots, said: said?.length ? said : undefined }, ctx, { read: prompt ? a : null, mb }); } },
   { name: 'change_film', long: true, says: 'Changes a film made here, exactly: only the shots, words, sounds or colours you name; all else stays as it was. With `prompt` ("Use clip 4 from 0:02 in shot 1"), `changes` or `wants`. Another style, length or pace cuts it anew.',
     args: { type: 'object', additionalProperties: false, required: ['film'], properties: { film: FILM, out: str('Where the changed film goes (else the old one is replaced)'), prompt: PROMPT, changes: CHANGES, wants: WANT, said: SAID, max_mb: MB } },
     run: async ({ film: f, out, prompt = '', changes = [], wants = {}, said, max_mb: mb }, ctx) => {
-      const m = memory(f), a = ask(prompt), now = { ...WANTS, ...m.wants, ...a.wants, ...wants, ...(said?.length ? { captions: true } : {}) };
+      const m = memory(f), a = ask(prompt), now = { ...mixed({ ...WANTS, ...m.wants }, a), ...homeless(wants), ...(said?.length ? { captions: true } : {}) };
       if (a.again) now.seed += 1;
       if (a.song) now.song += 1;
-      const old = { ...WANTS, ...m.wants }, anew = CUT.some((k) => !same(now[k], old[k])), list = filesOf(m.files);
+      const old = { ...WANTS, ...m.wants }, anew = CUT.some((k) => !same(now[k], old[k])), list = filesOf(m.files), lost = anew ? [...a.changes, ...changes].filter((c) => c.shot) : [], stay = (c) => !lost.includes(c);
+      const notes = [...(lost.length ? [`The film was cut anew, so its shots have new numbers. Not done: ${JSON.stringify(lost)}. Look at the new shots and ask again with their numbers.`] : []), ...(anew && m.plan.hand ? ['The film was cut anew, so changes made to single shots before are not in it.'] : [])];
       if (!a.changes.length && !changes.length && !anew && !said?.length && same(now, old)) no([`Nothing to change was found.`, ...readBack(a)].join(' '));
       // Captions that were given go with their clips: this studio can't hear them again.
       const keep = !said?.length && now.captions && !now.say.trim() && !old.say.trim() && m.said?.length ? { words: m.said, plan: m.plan } : undefined;
-      return film(list, free(outOf(out ?? f), list), { wants: now, asked: a.changes, changes, plan: anew ? undefined : m.plan, said: said?.length ? said : undefined, keep }, ctx, { read: prompt ? a : null, mb });
+      return film(list, free(outOf(out ?? f), list), { wants: now, asked: a.changes.filter(stay), changes: changes.filter(stay), plan: anew ? undefined : m.plan, from: m.plan, said: said?.length ? said : undefined, keep }, ctx, { read: prompt ? a : null, mb, notes });
     } },
   { name: 'check_film', long: true, says: 'Measures a finished film as an eye and an ear would: length, loudness, black or silent stretches, its shots. Needs ffmpeg.',
     args: { type: 'object', additionalProperties: false, required: ['film'], properties: { film: FILM } },
@@ -152,9 +164,12 @@ export const TOOLS = [
       return { ok: !bad.length, pictures: existsSync(sheet) ? [sheet] : [], text: [`${basename(p)}: ${s1(i.seconds)}, ${i.video.width} x ${i.video.height}, ${i.video.codec}, sound ${i.audio?.codec ?? 'none'}, ${q.loudness} LUFS.`, bad.length ? `NOT GOOD: ${bad.join('; ')}.` : 'Nothing wrong measured. Whether it is a good film only looking tells.', ...(m ? [shotTable(m.plan, m.files)] : [])].join('\n') };
     } },
   { name: 'prompts', says: 'Ready prompts for whole films and for exact changes, and the styles. Change what stands in quotes.', args: { type: 'object', additionalProperties: false, properties: {} },
-    run: async () => ({ text: ['Styles:', ...STYLE_IDS.map((id) => `- ${id}: ${STYLES[id].says}`), 'A whole film (make_film):', ...PROMPTS.map((p) => `- ${p.name}: ${p.text}`), 'An exact change (change_film):', ...FIXES.map((p) => `- ${p.name}: ${p.text}`)].join('\n') }) },
+    run: async () => ({ text: ['Styles:', ...STYLE_IDS.map((id) => `- ${id}: ${STYLES[id].says}`), 'Looks:', ...LOOK_IDS.slice(1).map((id) => `- ${LOOKS[id].name.toLowerCase()} look: ${LOOKS[id].says}`), 'A whole film (make_film):', ...PROMPTS.map((p) => `- ${p.name}: ${p.text}`), 'An exact change (change_film):', ...FIXES.map((p) => `- ${p.name}: ${p.text}`)].join('\n') }) },
   { name: 'understand', says: 'Says what a prompt would do, without making anything.', args: { type: 'object', additionalProperties: false, required: ['prompt'], properties: { prompt: PROMPT } },
-    run: async ({ prompt }) => { const a = ask(prompt); return { text: [...readBack(a), `wants ${JSON.stringify(a.wants)}`, ...(a.changes.length ? [`changes ${JSON.stringify(a.changes)}`] : [])].join('\n') || 'Nothing.' }; } },
+    run: async ({ prompt }) => { const a = ask(prompt); return { text: [...readBack(a), `wants ${JSON.stringify(a.wants)}`, ...(a.gone.length ? [`without these cards: ${a.gone.join(', ')}`] : []), ...(a.changes.length ? [`changes ${JSON.stringify(a.changes)}`] : [])].join('\n') || 'Nothing.' }; } },
+  { name: 'handbook', says: 'Short guides to planning, editing, titles, motion, transitions, sound and captions, and the list of 450 ready parts for a HyperFrames project. Nothing given: what there is. Read the one that fits the step in front of you.',
+    args: { type: 'object', additionalProperties: false, properties: { read: str('A guide by its name'), file: str('Another file of that guide, as it was listed'), parts: str('Words to find ready HyperFrames parts by, like: transition, chart, caption') } },
+    run: async (a) => ({ text: handbook(a, no) }) },
   { name: 'to_hyperframes', long: true, says: 'Writes a film made here as a HyperFrames project (HTML), to go on with its text, motion and graphics by hand or with the HyperFrames skills, and render it with `npx hyperframes render`.',
     args: { type: 'object', additionalProperties: false, required: ['film', 'folder'], properties: { film: FILM, folder: str('A new or empty folder') } },
     run: async ({ film: f, folder }, ctx) => { const m = memory(f), files = filesOf(m.files), to = emptyOrNew(resolve(folder)); return withClips(files, ctx, async (page) => { const parts = await page.run('parts', m); await take(page, parts.bytes, join(to, 'assets/sound.wav')); const text = project(m, files, parts.places, to, { copy: copyFileSync }); return { text }; }).catch((e) => { throw e.code === 'FULL' ? new Refused(e.message) : e; }); } },

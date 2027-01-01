@@ -1,10 +1,12 @@
 // Reads a sentence about a film and says exactly what it changes: no AI, only words it knows, so the same sentence always
 // does the same. What it didn't understand is given back, never guessed. Tests: tests/edit-ask.test.ts
+import { barsOf, CARDS, numberIn, split, type Card, type CardKind } from "./cards.ts";
 import type { Change } from "./change.ts";
-import { STYLES, type StyleId } from "./styles.ts";
+import { LOOKS, type LookId } from "./looks.ts";
+import { JOINS, STYLES, type Join, type StyleId } from "./styles.ts";
 import type { Wants } from "./wants.ts";
 
-export type Asked = { wants: Partial<Wants>; changes: Change[]; again: boolean; song: boolean; out: number[]; did: string[]; unsure: string[] }; // changes: shots by the number they have in the film as it is, whatever else the sentence moves. again: another version; song: another song, the same cut
+export type Asked = { wants: Partial<Wants>; changes: Change[]; again: boolean; song: boolean; out: number[]; gone: CardKind[]; did: string[]; unsure: string[] }; // gone: cards that go. changes: shots by the number they have in the film as it is, whatever else the sentence moves. again: another version; song: another song, the same cut
 
 const NUMBERS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"], ORDER = ["zeroth", "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh", "twelfth"];
 const seconds = (t: string) => { const m = /^(\d+):(\d+(?:\.\d+)?)$/.exec(t); return m ? Number(m[1]) * 60 + Number(m[2]) : Number(t); };
@@ -17,24 +19,59 @@ const STYLE_WORDS: Record<StyleId, string> = {
   family: "family(?: (?:style|video))?|birthday|wedding|memories|baby",
   product: "products?(?: (?:style|video|demo))?|showcase|clean style|unboxing",
 };
-const NEVER = /\b(?:don't|dont|do not|doesn't|not|never|without|no|stop|avoid|isn't)(?: (?!but\b)[\w'@-]+){0,4} $/; // right before a match, in the same part of the sentence
-const FILLER = /^(?:make|makes|made|it|its|a|an|the|please|pls|video|film|movie|reel|edit|and|with|for|my|this|these|of|to|in|on|at|i|want|would|like|then|also|be|put|add|use|using|more|very|so|that|is|are|me|can|you|from|all|style|look|looks|give|have|some|bit|little|into|as|clips?|photos?|pictures?|but|now|just|new|sound|by|or|them|there|words?|text|seconds?|long)$/;
+// Turned down: "no" and "without" reach two words far, "don't", "not", "never" and their like to the end of what is said.
+const NO = /\b(?:without|no)(?: [\w'@-]+){0,2} $/, DONT = /\b(?:not|never|stop|avoid|cannot|dont|\w+n't)\b[^;.!?\n]*$/;
+const never = (before: string) => { const part = before.slice(Math.max(0, ...[...before.matchAll(/[;.!?\n]| but | just | only | instead | rather /g)].map((m) => m.index + m[0].length - 1))); return NO.test(part) || DONT.test(part); };
+const FILLER = /^(?:make|makes|made|it|its|a|an|the|please|pls|video|film|movie|reel|edit|and|with|for|my|this|these|of|to|in|on|at|i|want|would|like|then|also|be|put|add|use|using|more|very|so|that|is|are|me|can|you|from|all|style|look|looks|give|have|some|bit|little|into|as|clips?|photos?|pictures?|but|now|just|new|sound|by|or|them|there|words?|text|seconds?|long|should|could|would|will|must|let|let's|cut|trim|shorten|change|set|length|keep|last|lasts?|under|than|less|total|our|only|i'd|need|create|edited|one|story|ready|here|there's|everything)$/;
 
+const LOOK_WORDS: Record<Exclude<LookId, "style">, string> = { neon: "neon(?: tubes?| lights?)?", paper: "paper(?:[- ]?cut)?", blueprint: "blueprint", keynote: "keynote", editorial: "magazine|editorial", sports: "sports?(?: bold)?" };
+const JOIN_WORDS: Record<Join, string> = { cut: "hard|plain|simple|straight", melt: "melt(?:ing)?|dissolve|cross-?fade|fade|soft", flash: "flash", push: "push|slid(?:e|ing)", wipe: "wipe", circle: "circle|iris", zoom: "zoom", whip: "whip(?:[- ]?pan)?", glow: "light[- ]?leak|glow" };
 const spare = (part: string) => part.trim().split(/\s+/).filter((w) => w && !FILLER.test(w.replace(/[^\p{L}\d]/gu, "")) && /[\p{L}\d]/u.test(w)).join(" "); // what nobody has understood
-const LIST = "((?:#?\\d+(?: ?(?:to|-|through|until) ?#?\\d+)?(?:,| and|,? &)? ?)+)"; // 2, 4 and 6 to 8
+const ONE = "#?\\d+(?!\\d|[:.]\\d| ?-?(?:s|secs?|seconds?|mins?|minutes?)\\b)", LIST = `(${ONE}(?: ?(?:to|-|through|until) ?${ONE})?(?:(?:, ?|,? and |,? ?& ?| )${ONE}(?: ?(?:to|-|through|until) ?${ONE})?)*)`; // 2, 4 and 6 to 8, but not the 15 of "15 seconds"
+const THING = "(?:background music|music|captions?|subtitles?|(?:sound )?effects|sfx|whoosh(?:es)?|voice ?-?over|narration|titles?|cards?|confetti)", VERB = "(?:no|without|make|add|use|keep|give|put|start|end|begin|open|close|finish|take|remove|show|with|cut|turn|have|let|name|quote|count ?down|price|don't|do not|never)";
 const listed = (t: string) => [...new Set([...t.matchAll(/(\d+)(?: ?(?:to|-|through|until) ?#?(\d+))?/g)].flatMap(([, a, b]) => Array.from({ length: Math.min(200, Math.max(1, +(b ?? a) - +a + 1)) }, (_, i) => +a + i)))];
 
 export function ask(sentence: string): Asked {
-  const a: Asked = { wants: {}, changes: [], again: false, song: false, out: [], did: [], unsure: [] }, held: string[] = [];
+  const a: Asked = { wants: {}, changes: [], again: false, song: false, out: [], gone: [], did: [], unsure: [] }, held: string[] = [];
   // What stands in quotes is taken word for word; in the sentence a mark stays in its place.
   let s = sentence.replace(/[“”„«»]/g, '"').replace(/[‘’]/g, "'").replace(/"([^"]*)"|(?<=^|[\s:])'([^']{2,}?)'(?=$|[\s.,;!])/g, (_, x, y) => ` @${held.push((x ?? y).trim()) - 1}@ `);
   s = ` ${s.toLowerCase().replace(/[–—]/g, "-").replace(/\s+/g, " ")} `;
   NUMBERS.forEach((w, i) => { s = s.replace(new RegExp(`\\b(${SHOT}|${CLIP}) ${w}\\b`, "g"), `$1 ${i}`).replace(new RegExp(`\\b${w} (seconds?|secs?|minutes?)\\b`, "g"), `${i} $1`); });
-  ORDER.forEach((w, i) => { s = s.replace(new RegExp(`\\b(?:the )?${w} (${SHOT}|${CLIP})\\b`, "g"), `$1 ${i}`); });
+  ORDER.forEach((w, i) => { s = s.replace(new RegExp(`(?<!\\d ?-?)\\b(?:the )?${w} (${SHOT}|${CLIP})\\b`, "g"), `$1 ${i}`); });
   const Q = "@(\\d+)@", want = (w: Partial<Wants>, did: string) => { Object.assign(a.wants, w); a.did.push(did); }, op = (c: Change, did: string) => { a.changes.push(c); a.did.push(did); };
   // "Don't", "not" or "never" a few words before: then it is not done. Those words stay in the sentence and are given back as not understood.
-  const on = (re: string, job: (m: string[]) => void | false) => { s = s.replace(new RegExp(`(?<![\\w@])(?:${re})(?![\\w@]|'s\\b)`, "g"), (...m) => { const at = m[m.length - 2] as number, all = m[m.length - 1] as string; return NEVER.test(all.slice(0, at)) || job(m.slice(0, -2).map((x) => x ?? "")) === false ? m[0] : " ; "; }); };
-  s = s.replace(/\b(?:don't|do not|dont) forget\b/g, " ").replace(/\b(no|without) ((?:the |any )?\w+(?: \w+)?),? n?or ((?:the |any )?\w+)/g, "$1 $2 ; $1 $3");
+  const on = (re: string, job: (m: string[]) => void | false) => { s = s.replace(new RegExp(`(?<![\\w@])(?:${re})(?![\\w@]|'s\\b)`, "g"), (...m) => { const at = m[m.length - 2] as number, all = m[m.length - 1] as string; return never(all.slice(0, at)) || job(m.slice(0, -2).map((x) => x ?? "")) === false ? m[0] : " ; "; }); };
+  s = s.replace(/\b(?:don't|do not|dont) forget\b/g, " ");
+  // What is not wanted, in all the ways people say it, becomes a plain "no": one for each thing in a list.
+  s = s.replace(new RegExp(`\\b(?:no|without|remove|delete|hide|mute|drop|kill|lose|cut out|leave out|skip|disable|get rid of|turn off|switch off|take out|take away|too many|i (?:really )?(?:hate|dislike))((?: (?:all|any|the|those|these|of|my))*) (${THING}(?:(?:, ?|,? (?:and|or|nor) )(?:the |any |no |without )*${THING})*)\\b(?! (?:of|in|on|from) (?:the )?${SHOT})`, "g"), (m, _, list: string) => { const all = list.match(new RegExp(`\\b${THING}\\b`, "g")); return all ? all.map((x) => `no ${x}`).join(" ; ") : m; });
+  s = s.replace(new RegExp(`\\b(?:turn |switch |take )?(?:the )?(${THING}) (?:off|out|away|(?:is|are) not (?:needed|wanted)|(?:is|are)n't (?:needed|wanted))\\b`, "g"), "no $1 ");
+  s = s.replace(new RegExp(`(?:,| and|,? and then|,? then) (?=${VERB}\\b(?! ?-?\\d))`, "g"), " ; ");
+  // "Shot 2 is too long, make it 2 seconds": it is shot 2.
+  s = s.replace(new RegExp(`((?:^|[;.!?\\n]) *(?:the )?((?:${SHOT}|${CLIP}) #?\\d+) (?:is|looks|feels|was|has|needs|seems|should)\\b[^;.!?\\n]*?)([,;.!?\\n]+| and) *((?:please |so |can you |could you )*)((?:make|keep|cut|trim|turn|get|hold) )(?:it|this|that)\\b`, "g"), (_m, said: string, which: string, mark: string, please: string, verb: string) => `${/^[;.!?\\n]/.test(said) ? said[0] : " "}${mark} ${please}${verb}${which}`);
+
+  // Moving cards: a kind, its words in quotes, and the shot it belongs to.
+  const q = (i: string) => held[+i], cards: Card[] = [], WHERE = `(?: (?:in|on|at|over|with|for|during|to) (?:the )?${SHOT} ${N})?`, Qs = `${Q}(?:(?: ?, ?and| ?,| and|,? &) ${Q})*`;
+  const card = (c: Omit<Card, "shot">, at: string) => { cards.push({ ...c, shot: +at || 0 }); a.did.push(`${CARDS[c.kind].name} card: “${[c.text, c.sub, ...(c.items ?? [])].filter(Boolean).join(", ") || c.from}”${at ? `, in shot ${at}` : ""}`); };
+  const ADD = "(?:(?:add|put|show|with|use|make|give me|and) )?(?:an? |the )?", AS = "(?: (?:tag|card|strap|label|saying|that says|with|of|for))*:?";
+  on(`${ADD}(?:name|lower[- ]third)${AS} ${Q}(?:(?: ?,| -)? ${Q})?${WHERE}`, (m) => { const [, n, r] = /^(.*?)(?:\s*[,|]\s*|\s+-\s+)(.+)$/.exec(q(m[1])) ?? ["", q(m[1]), m[2] ? q(m[2]) : ""]; card({ kind: "name", text: n, ...(r ? { sub: r } : {}) }, m[3]); });
+  on(`${ADD}(?:quote|testimonial|review)${AS} ${Q}(?: ?,? (?:by|from|-) ${Q})?${WHERE}`, (m) => card({ kind: "quote", text: q(m[1]), ...(m[2] ? { sub: q(m[2]) } : {}) }, m[3]));
+  on(`${ADD}price${AS} ${Q}(?: (?:for|of) ${Q})?${WHERE}`, (m) => card({ kind: "price", text: q(m[1]), ...(m[2] ? { sub: q(m[2]) } : {}) }, m[3]));
+  on(`${ADD}(?:count ?down)(?: from (\\d))?(?: (?:to|with|then|and|saying) ${Q})?${WHERE}`, (m) => card({ kind: "count", from: +m[1] || 3, ...(m[2] ? { text: q(m[2]) } : {}) }, m[3]));
+  on(`${ADD}(?:number|counter|count up(?: to)?)${AS} ${Q}(?: ?,? ${Q})?${WHERE}`, (m) => { const n = numberIn(q(m[1])); if (!n) return false; const sub = m[2] ? q(m[2]) : n.after.trim().length > 2 ? n.after.trim() : ""; card({ kind: "number", text: sub && !m[2] ? q(m[1]).slice(0, q(m[1]).length - n.after.length).trim() : q(m[1]), ...(sub ? { sub } : {}) }, m[3]); });
+  on(`${ADD}(?:bars?|(?:bar )?chart|graph)${AS}(?: ${Q}(?: with)?:?)? ${Q}${WHERE}`, (m) => { const b = barsOf(q(m[2])); if (!b) return false; card({ kind: "bars", ...(m[1] ? { text: q(m[1]) } : {}), ...b }, m[3]); });
+  on(`${ADD}(?:points?|bullets?(?: points?)?|check ?list|list)${AS}(?: ${Q} ?:?(?= @))? ${Qs}${WHERE}`, (m) => { const all = [...m[0].matchAll(/@(\d+)@/g)].map((x) => q(x[1])), items = all.length > 2 ? all.slice(m[1] && /:/.test(m[0].slice(m[0].indexOf("@"))) ? 1 : 0) : split(all[all.length - 1]), head = all.length === 2 || items.length < all.length ? all[0] : undefined; card({ kind: "points", ...(head ? { text: head } : {}), items: items.slice(0, 4) }, m[m.length - 1]); });
+  on(`${SHOT} ${N}:? (?:should |must )?(?:says?|shows?|reads?|with)(?: (?:the|words?|text))* ${Q}`, (m) => card({ kind: "words", text: q(m[2]) }, m[1]));
+  on(`(?:(?:add|put|write|show|with) )?(?:the )?(?:(?:words?|text|moving words) )?(?:saying )?${Q} (?:in|on|at|over) (?:the )?${SHOT} ${N}|(?:moving|animated|kinetic) (?:words?|text):? ${Q}`, (m) => card({ kind: "words", text: q(m[1] || m[3]) }, m[2]));
+  if (cards.length) a.wants.cards = cards;
+  on(`(?:no|without|remove|delete|take out|drop|hide|lose)(?: the| any)? (name|quote|price|points?|count ?down|number|bars?|chart|words)(?: (?:card|tag|strap|list))|(?:no|without|remove|delete|take out|drop|hide)(?: the| any)? (price|quote|count ?down|chart)`, (m) => { const w = (m[1] || m[2]).replace(" ", ""), kind = (w.startsWith("point") ? "points" : w === "countdown" ? "count" : w.startsWith("bar") || w === "chart" ? "bars" : w) as CardKind; a.gone.push(kind); a.did.push(`No ${CARDS[kind].name.toLowerCase()} card`); });
+  on(`no cards`, () => want({ cards: [] }, "No cards"));
+  on(`no confetti`, () => want({ confetti: false }, "No confetti"));
+  on(`(?:with |add |and )?(?:some )?confetti(?: at the end)?`, () => want({ confetti: true }, "Confetti at the end"));
+  for (const [id, re] of Object.entries(LOOK_WORDS) as [Exclude<LookId, "style">, string][]) on(`(?:in |with |use )?(?:an? |the )?(?:(?:${re})(?:[- ](?:look|design|theme|colou?rs|letters))|(?:look|design|theme):? (?:${re}))`, () => want({ look: id }, `${LOOKS[id].name} look`));
+  on(`(?:the )?(?:style's|normal|usual|default|plain) (?:look|design)|no look`, () => want({ look: "style" }, "The style's own look"));
+  const CHANGE = "(?:transitions?|cuts?|changes?)";
+  for (const [id, re] of Object.entries(JOIN_WORDS) as [Join, string][]) on(`(?:with |use |add )?(?:${re})(?:s|es)? ${CHANGE}(?! ?#?\\d)|${CHANGE}:? (?:${re})${id === "cut" ? "|no transitions|(?:with )?hard cuts" : id === "glow" ? "|(?:with |add )?light[- ]?leaks?" : id === "whip" ? "|(?:with |add )?whip[- ]?pans?" : ""}`, () => want({ join: id }, `${JOINS[id].name} between the shots`));
+  on(`(?:the )?(?:style's|normal|usual|default) ${CHANGE}`, () => want({ join: "style" }, "The style's own transitions"));
 
   // Words in quotes: who says or shows them is the word before.
   on(`(?:voice ?-?over|narrat(?:e|ion|or)|say(?:s|ing)?|speak|read(?: out)?)(?: (?:the|with|that|words|text|aloud|this))*:? ${Q}`, (m) => want({ say: held[+m[1]] }, `Voice-over: “${held[+m[1]]}”`));
@@ -66,10 +103,12 @@ export function ask(sentence: string): Asked {
   s = s.split(/([;,.!?\n]+| and | but )/).map((part) => { if (!new RegExp(`\\b(?:${SHOT}|${CLIP}) #?\\d`).test(part)) return part; a.unsure.push(part.trim()); return " "; }).join("");
 
   // The whole film. First what is too much of something: the opposite is wanted.
-  on(`(?:(?:a (?:bit|little)|much|way|far|still) )?(?:too|less|not (?:so|that|as|too|very)) (bright|light|dark|fast|quick|slow|calm|warm|yellow|orange|cold|cool|blue|colou?rful|vivid|colou?red)(?:er)?`, (m) => {
-    const w = m[1];
-    if (/bright|light/.test(w)) want({ light: -0.6 }, "Darker"); else if (w === "dark") want({ light: 0.6 }, "Brighter"); else if (/fast|quick/.test(w)) want({ pace: -1 }, "Slower cuts"); else if (/slow|calm/.test(w)) want({ pace: 1 }, "Faster cuts");
-    else if (/warm|yellow|orange/.test(w)) want({ warm: -0.7 }, "Cooler colours"); else if (/cold|cool|blue/.test(w)) want({ warm: 0.7 }, "Warmer colours"); else want({ colour: -0.45 }, "Less colour");
+  const HOW = "(?:bright|light|dark|fast|quick|slow|calm|warm|yellow|orange|cold|cool|blue|colou?rful|vivid|colou?red)", TOO = "(?:too|less|not (?:so|that|as|too|very))";
+  on(`(?:(?:a (?:bit|little)|much|way|far|still) )?${TOO} ${HOW}(?:er)?(?:(?:,|,? and|,? or) (?:${TOO} |so |that )?${HOW}(?! colou?r|\\w))*`, (m) => {
+    for (const [w] of m[0].matchAll(new RegExp(`\\b${HOW}`, "g"))) {
+      if (/bright|light/.test(w)) want({ light: -0.6 }, "Darker"); else if (w === "dark") want({ light: 0.6 }, "Brighter"); else if (/fast|quick/.test(w)) want({ pace: -1 }, "Slower cuts"); else if (/slow|calm/.test(w)) want({ pace: 1 }, "Faster cuts");
+      else if (/warm|yellow|orange/.test(w)) want({ warm: -0.7 }, "Cooler colours"); else if (/cold|cool|blue/.test(w)) want({ warm: 0.7 }, "Warmer colours"); else want({ colour: -0.45 }, "Less colour");
+    }
   });
   on(`(?:no|without|turn off|remove|take out|mute)(?: the)?(?: any)? (?:background )?music|only (?:the )?(?:clips'?|original|own|real) (?:sound|audio)`, () => want({ sound: "clips" }, "No music, only the clips' own sound"));
   on(`(?:keep|with|use|leave|hear|turn on)(?: (?:the|my|our|their|original|own|clips?'?s?|real|video|what|people))* (?:sounds?|audio|voices?|say)|both sounds`, () => want({ sound: "both" }, "The clips' own sound stays, over the music"));
@@ -100,15 +139,18 @@ export function ask(sentence: string): Asked {
   for (const [id, re] of Object.entries(STYLE_WORDS) as [StyleId, string][]) on(re, () => want({ style: id }, `${STYLES[id].name} style`));
 
   // So many seconds are the film's length only when that part of the sentence says nothing else.
-  const alone = (m: string, all: string, at: number) => { const a0 = Math.max(...[...all.slice(0, at).matchAll(/[;,.!?\n]+| and | but /g)].map((x) => x.index + x[0].length), 0), b0 = /[;,.!?\n]| and | but /.exec(all.slice(at + m.length))?.index ?? all.length; return !spare(all.slice(a0, at)) && !spare(all.slice(at + m.length, at + m.length + b0)); };
-  s = s.replace(new RegExp(`(?<![\\w@])(?:(?:no longer than|not (?:more|longer) than|at most|up to|max(?:imum)?(?: of)?|about|around) )?(?:(\\d+) ?-?(?:seconds?|secs?|s)|(?:an? |one |1 )?(?:full )?minute)(?: long)?(?![\\w@])`, "g"), (m: string, n: string | undefined, at: number, all: string) => {
-    if (!alone(m, all, at) || NEVER.test(all.slice(0, at))) return m;
+  const SAYS = /\b(?:shots?|scenes?|parts?|clip \d|photo \d|first|last \d|after|every|each|from|pause|wait|fade|longer|shorter|intro|outro|later|earlier|before|delay|titles?|words|text|logo|captions?|music|zoom|hold|card|screen)\b/;
+  const part = (m: string, all: string, at: number) => { const cuts = /[;,.!?\n]+| and | but /g, a0 = Math.max(...[...all.slice(0, at).matchAll(cuts)].map((x) => x.index + x[0].length), 0), b0 = /[;,.!?\n]| and | but /.exec(all.slice(at + m.length))?.index ?? all.length; return [all.slice(a0, at), all.slice(at + m.length, at + m.length + b0)]; };
+  const MOSTLY = "(?:(?:it |this |the (?:film|video) )?(?:should|must|can|do|may|shall)(?:n't| not) (?:be |take |last )?(?:longer|more) than|no longer than|not (?:be )?(?:more|longer) than|less than|shorter than|under|below|within|at most|up to|max(?:imum)?(?: of)?|about|around) ";
+  s = s.replace(new RegExp(`(?<![\\w@:.])(?:${MOSTLY})?(?:(\\d+) ?-?(?:seconds?|secs?|s)|(?:an? |one |1 )?(?:full )?minute)(?: long)?(?![\\w@])`, "g"), (m: string, n: string | undefined, at: number, all: string) => {
+    const [a0, b0] = part(m, all, at);
+    if (SAYS.test(a0) || SAYS.test(b0) || /^ (?:of|in|into)\b/.test(b0) || never(all.slice(0, at))) return m;
     const to = n === undefined ? 60 : +n <= 20 ? 15 : +n <= 40 ? 30 : 60;
     want({ seconds: to }, `Up to ${to} seconds${n === undefined || to === +n ? "" : ` (${n} isn't one of the lengths)`}`);
-    return " ; ";
+    return " "; // what else this part says is still read: "a 30 second video with no captions"
   });
 
-  for (const x of s.matchAll(/@(\d+)@/g)) { const t = held[+x[1]]; if (a.wants.words === undefined && !NEVER.test(s.slice(0, x.index))) want({ words: t }, `At the start: “${t}”`); else a.unsure.push(`“${t}”`); }
+  for (const x of s.matchAll(/@(\d+)@/g)) { const t = held[+x[1]]; if (a.wants.words === undefined && !never(s.slice(0, x.index))) want({ words: t }, `At the start: “${t}”`); else a.unsure.push(`“${t}”`); }
   for (const part of s.replace(/@\d+@/g, " ").split(/[;,.!?\n]+/)) { const left = spare(part); if (left) a.unsure.push(left); }
   a.did = [...new Set(a.did)];
   return a;

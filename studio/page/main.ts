@@ -9,13 +9,13 @@ import { score } from "#src/edit/measure.ts";
 import { isBad, open, pictures, still, type Clip } from "#src/edit/open.ts";
 import type { Plan } from "#src/edit/plan.ts";
 import { STYLES } from "#src/edit/styles.ts";
-import { clipSound, track } from "#src/edit/track.ts";
+import { cardsOf, clipSound, track } from "#src/edit/track.ts";
 import type { Wants } from "#src/edit/wants.ts";
 import type { Word } from "#src/edit/words.ts";
 import { wav } from "#src/edit/music/sound.mjs";
 import { ALL_FORMATS, BlobSource, Input } from "mediabunny";
 
-type Ask = { wants: Wants; asked?: Change[]; changes?: Change[]; keep?: { words: Word[]; plan: Plan }; shots?: Exact[]; plan?: Plan; said?: Word[]; seen?: unknown[] };
+type Ask = { wants: Wants; asked?: Change[]; changes?: Change[]; keep?: { words: Word[]; plan: Plan }; from?: Plan; shots?: Exact[]; plan?: Plan; said?: Word[]; seen?: unknown[] };
 const clips: Clip[] = [], stays = new AbortController().signal;
 let film: Film | null = null, bytes: Uint8Array | null = null;
 const tell = (text: string) => (window as unknown as { told?: (t: string) => void }).told?.(text);
@@ -77,7 +77,7 @@ const edit = {
   // For HyperFrames: where each clip stands on the picture at the start and the end of its shot, and the whole sound as a WAV.
   async parts(a: { wants: Wants; plan: Plan; width: number; height: number }) {
     const { plan, wants, width, height } = a, own = wants.sound === "music" && wants.style !== "talk" ? undefined : await clipSound(plan, clips, () => false), { speak } = await helpers();
-    bytes = wav(await track(plan, wants, clips, own, wants.say.trim() && speak ? await speak(wants.say, wants.speaker).then((v) => (v.wave.length ? v : undefined)) : undefined, stays));
+    bytes = wav(await track(plan, wants, clips, own, wants.say.trim() && speak ? await speak(wants.say, wants.speaker).then((v) => (v.wave.length ? v : undefined)) : undefined, stays, cardsOf(plan, wants).placed));
     const at = (n: number, shot: Plan["shots"][number]) => { const c = clips[shot.item - 1], m = camera(shot, n, plan.fps, c.kind === "photo", STYLES[wants.style].land), b = crop(c.width, c.height, width, height, m.across, m.down, m.zoom), s = width / b.w; return { x: round(-b.x * s), y: round(-b.y * s), scale: round(s, 5) }; };
     return { bytes: bytes.length, places: plan.shots.map((s) => ({ width: clips[s.item - 1].width, height: clips[s.item - 1].height, kind: clips[s.item - 1].kind, at: [0, Math.min(s.frames - 1, Math.round(plan.fps * 0.3)), s.frames - 1].filter((n, i, all) => all.indexOf(n) === i).map((n) => ({ t: round(n / plan.fps, 3), ...at(n, s) })) })) };
   },

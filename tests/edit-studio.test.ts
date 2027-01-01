@@ -19,6 +19,7 @@ test("the packed studio holds one folder, with whose work is in it", () => {
   const names = execFileSync("tar", ["-tzf", join(ROOT, "dist/ghost-auto-edit.tgz")], { encoding: "utf8" }).trim().split("\n");
   for (const n of names) assert.match(n, /^ghost-auto-edit\//, n);
   for (const f of ["studio.mjs", "mcp.mjs", "SKILL.md", "NOTICE.md", "engine/index.html", "engine/brain.mjs"]) assert.ok(names.includes(`ghost-auto-edit/${f}`), f);
+  for (const f of ["INDEX.md", "SOURCES.md", "licences/hyperframes.txt", "licences/emil-kowalski.txt", "motion-basics/SKILL.md", "parts.json"]) assert.ok(names.includes(`ghost-auto-edit/handbook/${f}`), f);
   assert.match(readFileSync(join(HOME, "NOTICE.md"), "utf8"), /Redistributions in binary form must reproduce/, "the word list's licence goes along");
 });
 
@@ -41,10 +42,18 @@ test("the person's own files are never written over, nor anything that was not m
   assert.deepEqual(was(), before); assert.ok(!existsSync(join(own, "assets")));
 });
 
+test("the handbook: every guide in its list can be read, a part is found by word, and no path leads out of it", async () => {
+  const index = (await studio("handbook", {})).text, names = [...index.matchAll(/^- `([a-z-]+)`/gm)].map((m) => m[1]); assert.ok(names.length >= 23);
+  const { use } = await import(pathToFileURL(join(HOME, "tools.mjs")).href);
+  for (const n of names) { const a = await use("handbook", { read: n }); assert.ok(a.ok && a.text.length > 800, n); }
+  assert.match((await use("handbook", { parts: "whip transitions" })).text, /^whip-pan/); assert.match((await use("handbook", { read: "edit-phone-footage", file: "scripts/join_clips.py" })).text, /import/);
+  for (const a of [{ read: "../engine" }, { read: "motion-basics", file: "../../tools.mjs" }, { read: "licences" }, { parts: " " }]) assert.equal((await use("handbook", a)).ok, false, JSON.stringify(a));
+});
+
 test("every sentence and shape the skill teaches is understood", async () => {
   const skill = readFileSync(join(HOME, "SKILL.md"), "utf8"), { ask, WANTS } = await import(pathToFileURL(join(HOME, "engine/brain.mjs")).href);
-  const line = skill.split("\n").find((l) => l.startsWith("`Use clip 3"))!, said = [...line.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
-  assert.ok(said.length >= 6);
+  const said = skill.split("\n").filter((l) => /^`Use clip 3|^Cards, looks and/.test(l)).flatMap((l) => [...l.matchAll(/`([^`]+)`/g)].map((m) => m[1]));
+  assert.ok(said.length >= 17);
   for (const s of said) { const a = ask(s); assert.deepEqual(a.unsure, [], s); assert.ok(a.did.length, s); }
   for (const [, shape] of skill.split("where is it shown.")[1].split("3. ")[0].matchAll(/`(\w+)`/g)) assert.ok(["upright", "square", "wide"].includes(shape), shape);
   assert.equal(WANTS.shape, "upright");
@@ -70,6 +79,21 @@ test("a film is made, one thing in it is changed exactly, and it goes to HyperFr
   assert.ok(hf.ok, hf.text);
   const page = readFileSync(join(project, "index.html"), "utf8");
   assert.match(page, /data-composition-id/); assert.match(page, /New cups|New<\/span>/); assert.ok(existsSync(join(project, "assets/sound.wav")));
+});
+
+test("cards and a look go through a change; a film cut anew says what it did not do, and a sheet that isn't ours stays", { timeout: 300_000 }, async () => {
+  const film = join(dir, "c.mp4"), json = () => JSON.parse(readFileSync(film.replace(".mp4", ".film.json"), "utf8")), part = join(dir, "c.part.mp4"), sheet = join(dir, "holiday.sheet.jpg");
+  writeFileSync(part, "mine"); writeFileSync(sheet, "mine");
+  const made = await studio("make_film", { files: CLIPS, out: film, prompt: 'Promo, square, 15 seconds, paper look. Price "$12" in shot 2. Name "Ana, baker" in shot 3.', wants: { effects: false } }); assert.ok(made.ok, made.text);
+  assert.equal(readFileSync(part, "utf8"), "mine", "a file of theirs beside the film is left alone"); assert.equal(json().wants.look, "paper"); assert.deepEqual(json().wants.cards.map((c: { kind: string; shot: number }) => [c.kind, c.shot]).sort(), [["name", 3], ["price", 2]]);
+  const item = json().plan.shots[2].item, cut = await studio("change_film", { film, prompt: "Take out shot 2." }); assert.ok(cut.ok, cut.text);
+  assert.deepEqual(json().wants.cards.map((c: { kind: string; shot: number }) => [c.kind, c.shot]), [["name", 2]]); assert.equal(json().plan.shots[1].item, item);
+  const anew = await studio("change_film", { film, prompt: "Music style. Take out shot 1." }); assert.ok(anew.ok, anew.text);
+  assert.match(anew.text, /cut anew.*"do":"out","shot":1/); assert.match(anew.text, /changes made to single shots before are not in it/); assert.equal(json().wants.cards.length, 1);
+  const look = await studio("look_at_clips", { files: [CLIPS[2]], sheet }); assert.equal(look.ok, false); assert.equal(readFileSync(sheet, "utf8"), "mine");
+  for (const _ of [1, 2]) assert.ok((await studio("look_at_clips", { files: [CLIPS[2]] })).ok, "its own picture may be made again");
+  const hyper = join(dir, "hyper2"), hf = await studio("to_hyperframes", { film, folder: hyper }); assert.ok(hf.ok, hf.text);
+  const page = readFileSync(join(hyper, "index.html"), "utf8"); assert.match(page, /<canvas id="cards"/); assert.match(page, /Ana/); assert.ok(existsSync(join(hyper, "assets/cards.js")));
 });
 
 test("the MCP server speaks the protocol and says no in words", { timeout: 60_000 }, async () => {

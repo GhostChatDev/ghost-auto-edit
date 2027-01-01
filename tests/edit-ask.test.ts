@@ -68,3 +68,30 @@ test("clips that stay out, and the first and the last, are kept for the next ver
   assert.deepEqual(ask("Promo without clips 3 and 5, start with clip 2").wants, { style: "promo", out: [3, 5], open: 2 });
   assert.deepEqual(ask("use all my clips").wants, { out: [] });
 });
+
+// Sentences a second reader typed that went wrong once.
+const means = (t: string, wants: object, changes: object[] = []) => { const a = ask(t); assert.deepEqual(a.wants, wants, t); assert.deepEqual(a.changes, changes, t); };
+test("what is refused is never turned on, however it is said", () => {
+  for (const t of ["remove all captions", "delete the captions", "hide the captions", "get rid of the captions", "captions off", "turn captions off", "take the captions out", "I hate captions", "captions are not needed", "no captions please", "without any captions"]) means(t, { captions: false });
+  for (const t of ["too many sound effects", "mute the sound effects", "remove all sound effects"]) means(t, { effects: false });
+  for (const t of ["no captions and no music", "without captions and without music", "without music and captions"]) means(t, { captions: false, sound: "clips" });
+  means("no music, captions or sound effects", { captions: false, sound: "clips", effects: false });
+  for (const t of ["I don't want the whole film to be so fast", "I don't want the film to be in black and white", "Don't make it bright, fast or colourful", "It shouldn't be bright", "The colours can't be warm", "I do not want this video to be made with captions"]) means(t, {});
+  means("No intro and make it faster", { pace: 1 }); means("Don't make it slow, but add captions", { captions: true });
+});
+test("seconds and shapes beside a list of shots are not shots", () => {
+  means("Remove shot 3, 15 seconds", { seconds: 15 }, [{ do: "out", shot: 3 }]); means("Without clip 2, 30 seconds", { out: [2], seconds: 30 }); means("Take out clip 4, 1 minute", { out: [4], seconds: 60 }); means("no clip 3, 9:16", { out: [3], shape: "upright" });
+  assert.deepEqual(ask("Remove shot 2 and 5 seconds of shot 3").changes, [{ do: "out", shot: 2 }]); assert.deepEqual(ask("Take out shots 2, 4 and 6").changes.length, 3);
+});
+test("a complaint about one shot never changes the whole film", () => {
+  means("Shot 2 is too long, make it 2 seconds", {}, [{ do: "length", shot: 2, seconds: 2 }]);
+  for (const t of ["Shot 2 is too dark, make it brighter", "Clip 3 is too dark. Make it brighter."]) { means(t, {}); assert.ok(ask(t).unsure.length, t); }
+  means("Take out shot 3. Make it faster.", { pace: 1 }, [{ do: "out", shot: 3 }]);
+});
+test("a length in ordinary words, and two complaints at once", () => {
+  for (const t of ["The film should be 15 seconds", "cut it to 15 seconds", "trim to 15 seconds", "shorten it to 15 seconds"]) means(t, { seconds: 15 });
+  for (const t of ["Could you make it 30 seconds?", "change it to 30 seconds", "Keep it under 30 seconds", "less than 30 seconds please", "It should not be longer than 30 seconds", "30 seconds for my shop", "Make a 30 second video"]) means(t, { seconds: 30 });
+  means("A 30 second video with no captions", { seconds: 30, captions: false }); means("Make me a 15 second clip for TikTok", { seconds: 15, shape: "upright" });
+  for (const t of ["Hold the title for 3 seconds", "Show the logo for 5 seconds", "Wait 2 seconds before the music"]) assert.equal(ask(t).wants.seconds, undefined, t);
+  means("too bright and warm", { light: -0.6, warm: -0.7 }); means("It's too fast and bright", { pace: -1, light: -0.6 }); means("not too fast or too bright", { pace: -1, light: -0.6 });
+});

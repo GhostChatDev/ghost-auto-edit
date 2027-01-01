@@ -9,7 +9,7 @@ export type Item = { id: number; kind: "photo" | "video"; seconds: number; looks
 export type Drift = "in" | "out" | "left" | "right";
 // zoom: closer than the picture needs, for a talking clip. voice: another clip is heard while this one is seen.
 export type Shot = { item: number; from: number; start: number; frames: number; across: number; down: number; drift: Drift; zoom?: number; voice?: { item: number; from: number } };
-export type Plan = { fps: number; bpm: number; frames: number; seconds: number; shots: Shot[] };
+export type Plan = { fps: number; bpm: number; frames: number; seconds: number; shots: Shot[]; hand?: true }; // hand: single shots were changed by the person
 
 const LONG = [60, 30, 15, 7.5, 3.75]; // the lengths tried, longest first
 // Says a rhythm again until it has this many beats. The film never ends on a short shot when a longer one can be had.

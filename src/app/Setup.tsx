@@ -1,5 +1,7 @@
 import { Choice, Field, Switch } from "#src/components/parts.tsx";
-import { LENGTHS, STYLE_IDS, STYLES } from "#src/edit/styles.ts";
+import { lookOf, LOOK_IDS } from "#src/edit/looks.ts";
+import { JOIN_IDS, JOINS, LENGTHS, STYLE_IDS, STYLES } from "#src/edit/styles.ts";
+import { Cards } from "./Cards.tsx";
 import type { Speaker, Wants } from "#src/edit/wants.ts";
 
 // Everything a film can be told by hand. The prompt box sets the same things, so what it did can be seen here.
@@ -21,10 +23,17 @@ export function Setup({ wants, set, hears }: { wants: Wants; set: (w: Partial<Wa
       <div className="ae-styles" role="group" aria-label="Style">
         {STYLE_IDS.map((id) => <button key={id} type="button" aria-pressed={wants.style === id} onClick={() => set({ style: id })}><strong style={{ fontFamily: STYLES[id].words.font, fontWeight: STYLES[id].words.weight }}>{STYLES[id].name}</strong><small>{STYLES[id].says}</small></button>)}
       </div>
+      <div className="ae-part"><span id="ae-look">Look of the words</span>
+        <div className="ae-looks" role="group" aria-labelledby="ae-look">{LOOK_IDS.map((id) => { const k = lookOf(wants.style, id); return <button key={id} type="button" aria-pressed={wants.look === id} title={id === "style" ? "As the style has it" : k.says} style={{ background: k.panel, color: k.ink, fontFamily: k.font, fontWeight: k.weight }} onClick={() => set({ look: id })}><i aria-hidden="true" style={{ background: k.accent }} />{id === "style" ? "As the style" : k.name}</button>; })}</div>
+      </div>
       <Part label="Shape"><Choice label="Shape" options={SHAPES} value={wants.shape} onChange={(shape) => set({ shape })} /></Part>
       <Part label="Longest"><Choice label="Longest" options={LENGTHS.map((l) => [String(l), `${l} s`] as const)} value={String(wants.seconds)} onChange={(l) => set({ seconds: Number(l) })} /></Part>
       <Field label="Words at the start" maxLength={60} placeholder="A day by the sea" value={wants.words} onChange={(e) => set({ words: e.target.value })} />
       <Field label="Words at the end" maxLength={60} placeholder="Order now" value={wants.end} onChange={(e) => set({ end: e.target.value })} />
+      <details className="ae-more">
+        <summary>Moving cards{wants.cards.length ? ` (${wants.cards.length})` : ""}</summary>
+        <Cards cards={wants.cards} set={(cards) => set({ cards })} />
+      </details>
       <details className="ae-more">
         <summary>Voice, sound and colours</summary>
         <div className="ae-setup">
@@ -34,6 +43,8 @@ export function Setup({ wants, set, hears }: { wants: Wants; set: (w: Partial<Wa
           <Switch label="Sound effects on the cuts" on={wants.effects} onChange={(effects) => set({ effects })} />
           <Switch label="Captions" on={wants.captions} onChange={(captions) => set({ captions })} />
           {wants.captions && !hears ? <p className="muted">Here captions show the words of your voice-over. Words spoken in the clips can't be read on this device yet.</p> : null}
+          <Field as="select" label="Between the shots" value={wants.join} onChange={(e) => set({ join: e.target.value as Wants["join"] })}><option value="style">As the style</option>{JOIN_IDS.map((j) => <option key={j} value={j}>{JOINS[j].name}</option>)}</Field>
+          <Switch label="Confetti at the end" on={wants.confetti} onChange={(confetti) => set({ confetti })} />
           <Switch label="Keep my order" on={wants.inTurn} onChange={(inTurn) => set({ inTurn })} />
           {LOOKS.map((l) => <Part key={l.key} label={l.label}><Choice label={l.label} options={l.options.map(([v, t]) => [String(v), t] as const)} value={String(wants[l.key])} onChange={(v) => set({ [l.key]: Number(v) })} /></Part>)}
         </div>

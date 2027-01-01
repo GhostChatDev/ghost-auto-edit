@@ -6,7 +6,7 @@ import { Meter } from "#src/components/parts.tsx";
 import { useToast } from "#src/components/Toast.tsx";
 import { ask, type Asked } from "#src/edit/ask.ts";
 import type { Film, Step } from "#src/edit/make.ts";
-import type { Wants } from "#src/edit/wants.ts";
+import { mixed, type Wants } from "#src/edit/wants.ts";
 import { isBad, open, type Bad, type Clip } from "#src/edit/open.ts";
 import { FIXES, PROMPTS } from "#src/edit/prompts.ts";
 import { asText, rows, type Result } from "#src/edit/result.ts";
@@ -15,6 +15,7 @@ import { Ask } from "./Ask.tsx";
 import { examples } from "./examples.ts";
 import { hearsHere } from "./helpers.ts";
 import { Captions } from "./Captions.tsx";
+import { Cards } from "./Cards.tsx";
 import { Setup } from "./Setup.tsx";
 import { Shots } from "./Shots.tsx";
 import { Strip } from "./Strip.tsx";
@@ -59,14 +60,15 @@ export default function AutoEdit() {
   const drop = (c: Clip) => {
     const n = clips.indexOf(c) + 1, after = (x: number) => (x === n ? 0 : x > n ? x - 1 : x);
     c.close(); setClips((cs) => cs.filter((x) => x !== c));
-    f.set({ out: wants.out.map(after).filter(Boolean), open: after(wants.open), close: after(wants.close) }); // the numbers go along
+    f.renumber(after); // the numbers go along, also in the prompt that was read
+    setRead((r) => r && { ...r, changes: r.changes.flatMap((x) => { const k = "clip" in x ? after(x.clip) : 1; return !k ? [] : ["clip" in x ? { ...x, clip: k } : x]; }) });
   };
 
   // The prompt sets the choices below it. What was typed and not yet used is used when the film is made.
   // Another prompt takes back what the one before set, as long as nobody chose something else by hand since.
   const use = (t: string) => {
-    const a = ask(t), now: Wants = { ...withoutPrompt(wants, set.current), ...a.wants };
-    set.current = { was: withoutPrompt(wants, set.current), did: a.wants };
+    const a = ask(t), plain = withoutPrompt(wants, set.current), now = mixed(plain, a);
+    set.current = { was: plain, did: { ...a.wants, ...(now.cards !== plain.cards ? { cards: now.cards } : {}) } };
     used.current = t; setText(t); setRead(a); f.set(now);
     return { a, now };
   };
@@ -75,7 +77,7 @@ export default function AutoEdit() {
     const a = ask(fix);
     setFixed(a);
     if (!a.did.length) { f.setWrong(fix.trim() ? "" : "Type what to change, or tap a ready prompt."); return; }
-    void f.again({ ...wants, ...a.wants }, a);
+    void f.again(mixed(wants, a), a);
   };
   const save = async (film: Film) => {
     setSaving(true);
@@ -140,6 +142,7 @@ export default function AutoEdit() {
             <section className="ae-cut" aria-label="Shots"><h2>Shots</h2>
               {f.changed ? <div className="do ae-pending"><Button kind="primary" onClick={() => void f.again(wants)}><Clapperboard size={18} aria-hidden="true" /> Make the changes</Button><Button kind="ghost" onClick={f.forget}>Forget them</Button></div> : <p className="muted">Tap a shot to change it.</p>}
               <Shots plan={f.plan} clips={clips} onChange={f.edit} />
+              <details className="ae-more" open={wants.cards.length > 0}><summary>Moving cards</summary><Cards cards={wants.cards} set={(cards) => f.set({ cards })} shots={f.plan.shots.length} /></details>
               {done.film.wants.captions && f.words.length ? <Captions words={f.words} onLine={f.reline} /> : null}
             </section>
             <details className="ae-more"><summary>About this film</summary><section className="ae-result" aria-label="Test result"><dl>{rows(done.result).map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl><Button onClick={() => void copy(done.result)}><Copy size={16} aria-hidden="true" /> Copy the result</Button></section></details>

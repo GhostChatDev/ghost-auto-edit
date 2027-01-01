@@ -89,3 +89,16 @@
 .ae-lines span { font-variant-numeric: tabular-nums; color: var(--muted); }
 .ae-lines input { width: 100%; }
 .ae-lines + p { margin-top: .5rem; }
+/* The looks are buttons in their own colours; the cards are short forms, one after the other. */
+.ae-looks { display: flex; gap: var(--space-sm); overflow-x: auto; margin: 0 calc(var(--space-md) * -1); padding: 4px var(--space-md); scrollbar-width: none; }
+.ae-looks button { flex: none; display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 0 16px 0 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 15px; cursor: pointer; }
+.ae-looks i { width: 6px; height: 26px; }
+.ae-looks button[aria-pressed="true"] { outline: 3px solid var(--primary); outline-offset: 1px; }
+.ae-looks button:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.ae-cards { display: grid; gap: var(--space-md); padding-top: var(--space-sm); }
+.ae-cards > ol { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-md); }
+.ae-cards li { display: grid; gap: var(--space-sm); padding: 12px; border: var(--border-w) solid var(--border); border-radius: var(--radius-sm); min-width: 0; }
+.ae-cards li > div:first-child { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
+.ae-cards .field { min-width: 0; }
+.ae-cards p { margin: 0; }
+@media (min-width: 820px) { .ae-looks { flex-wrap: wrap; margin: 0; padding-inline: 2px; } }

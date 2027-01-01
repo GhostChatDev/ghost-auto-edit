@@ -1,6 +1,6 @@
 ---
 name: ghost-auto-edit
-description: Edits photos and videos into a finished film on this computer, from one sentence or from an exact list of shots: cuts on the beat, crops, titles, captions, colours, music, effects and a voice made by math. Also writes a film as a HyperFrames project. Use when someone has clips or photos and wants a video, reel, short, promo or trailer, or wants a film made here changed. Not for making pictures or footage that do not exist.
+description: Edits photos and videos into a finished film on this computer, from one sentence or from an exact list of shots: cuts on the beat, crops, titles, moving cards (name, price, quote, points, countdown, chart), six looks, transitions, captions, colours, music, effects and a voice made by math. Has a handbook on editing, motion and titles. Also writes a film as a HyperFrames project. Use when someone has clips or photos and wants a video, reel, short, promo or trailer, or wants a film made here changed. Not for making pictures or footage that do not exist.
 ---
 
 # Ghost Auto Edit
@@ -20,12 +20,14 @@ As an MCP server: `node mcp.mjs` (`AUTO_EDIT_FOLDER` is where films go).
 1. `look_at_clips` with every file. **Look at its picture.** Know what each clip shows before you plan.
 2. Decide in one line: who is it for, what is the one thing they should remember, where is it shown.
    Reels, Shorts, TikTok: `upright`. YouTube, a page: `wide`. A feed: `square`.
-3. `make_film` with a prompt in plain words. The studio finds the cuts. For your own cut, give `shots`:
+3. Not sure how? `handbook` lists short guides; read the one or two that fit: `{"read":"short-video-people-finish"}`, `{"read":"ads-and-product-videos"}`,
+   `{"read":"titles-and-text-motion"}`.
+4. `make_film` with a prompt in plain words. The studio finds the cuts. For your own cut, give `shots`:
    `[{"clip":2,"from":1.3,"seconds":1.5},{"clip":1,"seconds":1,"zoom":1.4}]`.
-4. **Look at the picture of its shots.** Ask: does the first shot stop a thumb? Is every shot about the one thing?
+5. **Look at the picture of its shots.** Ask: does the first shot stop a thumb? Is every shot about the one thing?
    Is anything cut off, dark, shown twice, or hidden by words?
-5. `change_film` for the weakest thing, one or two changes at a time. Look again. Two or three rounds are usual.
-6. `check_film` before you hand it over, and say what you looked at and what you could not hear.
+6. `change_film` for the weakest thing, one or two changes at a time. Look again. Two or three rounds are usual.
+7. `check_film` before you hand it over, and say what you looked at and what you could not hear.
 
 ## Planning like an editor
 
@@ -34,6 +36,8 @@ As an MCP server: `node mcp.mjs` (`AUTO_EDIT_FOLDER` is where films go).
 - **Never the same clip twice in a row.** Go from wide to close and back.
 - **Cut on movement and on the beat.** The studio puts cuts on the beat; your own `shots` are kept as you wrote them.
 - **Words:** at most six at once. Title at the start, one thing to do at the end.
+- **Cards:** one for each thing that must be remembered: who it is, what it costs, why it is good. Two or three in a film, each in the shot that shows it.
+- **One look** for everything written, and one kind of change between shots. The styles choose both well by themselves.
 - **Sound:** people who speak come first; the music steps back by itself. Turn clip sound off when it is only wind.
 - **Length:** 10 to 20 s for an advert, up to 60 s for a story. Shorter is nearly always better.
 
@@ -41,15 +45,20 @@ As an MCP server: `node mcp.mjs` (`AUTO_EDIT_FOLDER` is where films go).
 
 `prompts` lists ready ones; `understand` says what a sentence would do without making anything. Exact changes name the shot and the time:
 `Use clip 3 from 0:05 in shot 2.` `Shot 4 lasts 2 seconds.` `Take out shot 5.` `Shot 1 closer.` `Swap shots 2 and 3.` `Black and white.`
+Cards, looks and changes between shots: `Name "Ana, baker" in shot 2.` `Price "$12" for "Blue mug" in shot 3.` `Quote "Best bread" by "Ben".` `Points "Light, Strong, Dry inside".` `Countdown from 3.` `Chart "Orders" "Mon 3, Tue 5".` `Words "Made by hand" in shot 4.` `Neon look.` `Whip transitions.` `Confetti at the end.` `No cards.`
+A card goes along when its shot moves. Without a shot it goes where it fits.
 Captions come from the voice-over (`say`), or from words you give with their times (`said`): this studio does not listen to the clips.
 Several changes in one sentence all mean the shot numbers you see now. `Without clip 3`, `start with clip 2` stay so for every later version.
 What it did not understand is said in the answer: put it in other words, or use `wants` and `shots`.
 
 ## HyperFrames
 
-`to_hyperframes` writes a made film as a HyperFrames project, one HTML page with every shot as its own clip and the words as text.
-Use it when the person wants to go on with motion, overlays or a layout this studio does not have. Then `npx hyperframes lint` and
-`npx hyperframes render`. The styles' colours and melts are not carried over; cut, crops, words and sound are.
+`to_hyperframes` writes a made film as a HyperFrames project, one HTML page with every shot as its own clip, the words as text and the
+moving cards drawn as in the film.
+Use it when the person wants to go on with motion, overlays or a layout this studio does not have. First read
+`handbook {"read":"hyperframes"}`, then `{"read":"motion-doctrine"}`; `{"parts":"transition"}` finds ready parts, `npx hyperframes add <name>` puts one in.
+Then `npx hyperframes lint` and `npx hyperframes render`. The styles' colours and the changes between shots are not carried over; cut, crops,
+words, cards and sound are. HyperFrames sends its maker usage numbers; `HYPERFRAMES_NO_TELEMETRY=1` before the command turns that off.
 
 ## Rules
 
