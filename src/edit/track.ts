@@ -66,5 +66,5 @@ async function songBeside(w: Wants, seconds: number, signal: AbortSignal): Promi
 
 export async function track(p: Plan, w: Wants, clips: Clip[], own: Two | undefined, voice: Voice | undefined, signal: AbortSignal, cards: Placed[] = []): Promise<Stage> {
   const music = w.sound === "clips" ? undefined : await songBeside(w, p.seconds, signal), photos = new Set(clips.filter((c) => c.kind === "photo").map((c) => c.id));
-  return mixDown({ seconds: p.seconds, music, effects: w.effects ? effects(cues(p, { style: w.style, words: w.words, end: w.end, endAt: endAt(p), photos, join: w.join, cards, confetti: w.confetti }), p.seconds, w.seed) : undefined, clips: own, voice: voice && { wave: voice.wave, at: VOICE_AT } });
+  return mixDown({ seconds: p.seconds, music, loud: w.loud, effects: w.effects ? effects(cues(p, { style: w.style, words: w.words, end: w.end, endAt: endAt(p), photos, join: w.join, cards, confetti: w.confetti }), p.seconds, w.seed) : undefined, clips: own, voice: voice && { wave: voice.wave, at: VOICE_AT } });
 }

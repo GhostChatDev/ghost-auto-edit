@@ -1,31 +1,36 @@
-import { useEffect, useRef, useState } from "react";
-import { Clapperboard, Copy, Download, Film as FilmIcon, Plus, Shuffle, Square, Undo2, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Clapperboard, Download, Film as FilmIcon, Plus, Shuffle, Square, SlidersHorizontal, Undo2, X } from "lucide-react";
 // Straight from their files: the parts' index would also bring the account service, which this app has no use for.
 import { Button } from "#src/components/Button.tsx";
 import { Meter } from "#src/components/parts.tsx";
+import { Sheet } from "#src/components/Sheet.tsx";
 import { useToast } from "#src/components/Toast.tsx";
 import { ask, type Asked } from "#src/edit/ask.ts";
-import type { Film, Step } from "#src/edit/make.ts";
+import type { Step } from "#src/edit/make.ts";
 import { mixed, type Wants } from "#src/edit/wants.ts";
 import { isBad, open, type Bad, type Clip } from "#src/edit/open.ts";
-import { FIXES, PROMPTS } from "#src/edit/prompts.ts";
-import { asText, rows, type Result } from "#src/edit/result.ts";
+import { PROMPTS } from "#src/edit/prompts.ts";
 import { saveFilm } from "#src/edit/save.ts";
+import { STYLES } from "#src/edit/styles.ts";
 import { Ask } from "./Ask.tsx";
 import { examples } from "./examples.ts";
 import { hearsHere } from "./helpers.ts";
-import { Captions } from "./Captions.tsx";
-import { Cards } from "./Cards.tsx";
+import { FilmStep, type Tab } from "./FilmStep.tsx";
+import { Settings } from "./Settings.tsx";
+import { startOf, useSettings, worth, type Kept } from "./settings.ts";
 import { Setup } from "./Setup.tsx";
-import { Shots } from "./Shots.tsx";
 import { Strip } from "./Strip.tsx";
-import { useFilm } from "./useFilm.ts";
+import { Top, type Step as Place } from "./Top.tsx";
+import { useBack, useStay } from "./useBack.ts";
+import { useFilm, type Done } from "./useFilm.ts";
 import "./fonts.ts";
 import "./app.css";
 
-// Pick photos and videos, say what you want or don't, press one button, get a film. Everything happens on the device.
+// Three steps: pick the clips, choose the style or leave it, get the film. Everything happens on the device.
+// From every step there is a way back, and a way out to the start.
 const NAME = "Ghost Auto Edit";
 const MOST = 20;
+const SHAPE = { upright: "upright", square: "square", wide: "wide" } as const;
 const SAYS: Record<Step, string> = { look: "Looking for the best moments", music: "Writing the music", film: "Cutting your film", check: "Playing it back to check" };
 type Prompted = { was: Wants; did: Partial<Wants> } | null;
 const plainly = (k: keyof Wants, v: unknown) => JSON.stringify(v, (key, x) => (k === "cards" && key === "shot" ? 0 : x)); // where a card went by itself is nobody's choice
@@ -33,32 +38,38 @@ const withoutPrompt = (now: Wants, p: Prompted): Wants => (p ? { ...now, ...Obje
 
 export default function AutoEdit() {
   const [clips, setClips] = useState<Clip[]>([]), [bad, setBad] = useState<Bad[]>([]), [opening, setOpening] = useState(0), [saving, setSaving] = useState(false), [hears, setHears] = useState(false);
-  const [text, setText] = useState(""), [read, setRead] = useState<Asked | null>(null), [fix, setFix] = useState(""), [fixed, setFixed] = useState<Asked | null>(null);
-  const f = useFilm(clips), { at, wants } = f, done = f.done;
-  const busy = useRef(false), next = useRef(1), used = useRef(""), set = useRef<Prompted>(null), head = useRef<HTMLHeadingElement>(null);
+  const [text, setText] = useState(""), [read, setRead] = useState<Asked | null>(null), [fix, setFix] = useState(""), [fixed, setFixed] = useState<Asked | null>(null), [tab, setTab] = useState<Tab>("say");
+  const keep = useSettings(), kept = keep.value, [place, setPlace] = useState<"clips" | "style">("clips"), [sheet, setSheet] = useState<"settings" | "leave" | null>(null), [saved, setSaved] = useState<string[]>([]);
+  const f = useFilm(clips, () => startOf(kept), kept.quick), { at, wants } = f, done = f.done;
+  const busy = useRef(false), round = useRef(0), next = useRef(1), used = useRef(""), set = useRef<Prompted>(null), head = useRef<HTMLHeadingElement>(null);
   const { say, toast } = useToast();
   useEffect(() => { void hearsHere().then(setHears); }, []);
-  const was = useRef(at.kind);
-  useEffect(() => { if (was.current !== at.kind) head.current?.focus({ preventScroll: true }); was.current = at.kind; }, [at.kind]); // the button that was pressed is gone
+  const here = at.kind !== "pick" ? at.kind : clips.length || f.held ? place : "start", was = useRef<string>(here);
+  useEffect(() => { if (sheet) return; if (was.current !== here) { head.current?.focus({ preventScroll: true }); scrollTo({ top: 0 }); } was.current = here; }, [here, sheet]); // the button that was pressed is gone; an open sheet keeps the focus until it closes
+  const url = done?.url, setKept = keep.set;
+  useEffect(() => { if (url && done) setKept({ ...kept, last: worth(done.film.wants) }); }, [url]); // eslint-disable-line react-hooks/exhaustive-deps -- once for each film
 
   // One at a time: a second tap while files are opening does nothing.
   const add = async (from: File[] | (() => Promise<File[]>)) => {
     if (busy.current) return;
     busy.current = true;
+    const mine = round.current;
     setOpening(Array.isArray(from) ? from.length : 5);
-    try { await take(Array.isArray(from) ? from : await from()); } catch { f.setWrong("The pictures couldn't be opened here. Try your own."); } finally { busy.current = false; setOpening(0); }
+    try { const files = Array.isArray(from) ? from : await from(); if (mine === round.current) await take(files, mine); } catch { if (mine === round.current) f.setWrong("The pictures couldn't be opened here. Try your own."); } finally { if (mine === round.current) { busy.current = false; setOpening(0); } }
   };
-  const take = async (files: File[]) => {
+  const take = async (files: File[], mine: number) => {
     const room = Math.max(0, MOST - clips.length), some = files.slice(0, room);
     if (files.length > room) say(`${MOST} is the most for one film. The rest stayed out.`);
     setBad([]); f.setWrong("");
     for (const [n, file] of some.entries()) {
       setOpening(some.length - n);
       const c = await open(file, next.current++);
+      if (mine !== round.current) { if (!isBad(c)) c.close(); return; } // the person left meanwhile
       if (isBad(c)) setBad((b) => [...b, c]); else setClips((cs) => [...cs, c]);
     }
   };
   const drop = (c: Clip) => {
+    if (clips.length === 1 && !shown && !opening) return leave();
     const n = clips.indexOf(c) + 1, after = (x: number) => (x === n ? 0 : x > n ? x - 1 : x);
     c.close(); setClips((cs) => cs.filter((x) => x !== c));
     f.renumber(after); // the numbers go along, also in the prompt that was read
@@ -80,48 +91,75 @@ export default function AutoEdit() {
     if (!a.did.length) { f.setWrong(fix.trim() ? "" : "Type what to change, or tap a ready prompt."); return; }
     void f.again(mixed(wants, a), a);
   };
-  const save = async (film: Film) => {
+  const save = async ({ film, url }: Done) => {
     setSaving(true);
     const r = await saveFilm(film.blob, `auto-edit-${film.wants.seed}.mp4`);
     setSaving(false);
+    if (r === "saved") setSaved((s) => [...s, url]);
     if (r !== "closed") say(r === "saved" ? "Your film is on its way to this device." : "This page isn't allowed to save files. Open the app in Safari or Chrome.");
   };
-  const copy = (r: Result) => navigator.clipboard.writeText(asText(r, navigator.userAgent)).then(() => say("Copied."), () => say("Copying didn't work here. A screenshot is fine too."));
+  // One step back, out to the start, and along the steps. What would be lost is asked about first.
+  const shown = done ?? f.held ?? (at.kind === "work" ? at.old : null), unsaved = [shown, f.before].filter((d): d is Done => d !== null && !saved.includes(d.url)); // the films that would be lost
+  const working = at.kind === "work", inside = clips.length > 0 || opening > 0 || shown !== null;
+  const leave = () => { round.current++; busy.current = false; setOpening(0); clips.forEach((c) => c.close()); f.leave(); setClips([]); setBad([]); setText(""); setRead(null); setFix(""); setFixed(null); used.current = ""; set.current = null; setSaved([]); setTab("say"); setPlace("clips"); setSheet(null); scrollTo({ top: 0 }); };
+  const out = () => { if (shown && !unsaved.length && !working && !f.changed && !f.held?.draft && !f.held?.lines) leave(); else setSheet("leave"); };
+  const go = (to: Place) => {
+    if (to === "film") { if (f.newer) say("This is your film as it was. Your new choices wait in Style."); return f.resume(); }
+    if (done) f.pick();
+    setPlace(to);
+  };
+  const stepBack = () => { if (sheet) setSheet(null); else if (working) f.stop(); else if (done) go("style"); else if (place === "style") setPlace("clips"); else if (inside) out(); return inside || Boolean(sheet); };
+  useBack(inside || sheet !== null, stepBack);
+  useStay(unsaved.length > 0 || working);
+  const closeSheet = useCallback(() => setSheet(null), []);
+  // Words that end every film go into this one too, unless it has its own.
+  // On the start screen all of them count at once; while a film is made they wait until it is there.
+  const keepThis = (k: Partial<Kept>) => { const now = { ...kept, ...k }; if (!inside) f.set(startOf(now)); else if (k.end !== undefined && wants.end === kept.end && !working) f.set({ end: k.end }); keep.set(now); };
+  const endThen = useRef<string | null>(null);
+  useEffect(() => {
+    if (working) endThen.current = kept.end;
+    else if (endThen.current !== null) { if (kept.end !== endThen.current && wants.end === endThen.current) f.set({ end: kept.end }); endThen.current = null; }
+  }, [working]); // eslint-disable-line react-hooks/exhaustive-deps -- at the start and the end of the making
 
   const picker = (label: string, main: boolean) => (
-    <label className={`btn ${main ? "btn-primary" : "btn-quiet"} ae-pick`}>
-      {main ? <FilmIcon size={18} aria-hidden="true" /> : <Plus size={18} aria-hidden="true" />} {label}
+    <label className={main ? "btn btn-primary ae-pick" : "ae-pick ae-add"}>
+      {main ? <FilmIcon size={18} aria-hidden="true" /> : <Plus size={24} aria-hidden="true" />} {label}
       <input type="file" accept="image/*,video/*" multiple disabled={opening > 0} onChange={(e) => { const got = [...(e.target.files ?? [])]; e.target.value = ""; if (got.length) void add(got); }} />
     </label>
   );
-  const working = at.kind === "work", early = working && (at.step === "look" || at.step === "music"), empty = !clips.length && !opening, shape = done ? done.film.wants.shape : wants.shape;
+  const early = working && (at.step === "look" || at.step === "music"), empty = !inside, shape = done ? done.film.wants.shape : wants.shape;
   const wont = bad.length && at.kind === "pick" ? <div className="ae-wrong" role="alert"><ul>{bad.map((b) => <li key={b.id}><strong>{b.name}</strong> {b.why}</li>)}</ul></div> : null;
   return (
     <div className="app">
-      <header className="topbar"><span className="wordmark">{NAME}<span aria-hidden="true">.</span></span></header>
-      <main className={`ae is-${at.kind}`}>
+      <Top name={NAME} inside={inside} step={at.kind === "pick" ? place : "film"} can={(to) => !working && !opening && (to === "film" ? Boolean(f.held) : clips.length > 0)} back={working ? "Stop and go back" : done ? "Back to the style" : place === "style" ? "Back to the clips" : "Back to the start"} onBack={stepBack} onGo={go} onSettings={() => setSheet("settings")} onLeave={out} />
+      <main className={`ae is-${at.kind} at-${here}`}>
         <section className="ae-stage" aria-label="Your film">
           <canvas ref={f.canvas} className={`ae-film is-${shape}`} hidden={!working || early} aria-hidden="true" />
           {early ? <div className={`ae-film is-${shape} ae-wall`} aria-hidden="true">{clips.slice(0, 9).map((c) => <img key={c.id} src={c.thumb} alt="" />)}</div> : null}
           {done ? <video key={done.url} className={`ae-film is-${shape}`} src={done.url} controls playsInline loop autoPlay /> : null}
-          {at.kind === "pick" ? (empty ? <Strip /> : <ul className="ae-grid">{clips.map((c, n) => <li key={c.id}><img src={c.thumb} alt={`${c.kind}: ${c.name}`} /><span className="ae-long">{n + 1}{c.kind === "video" ? `, ${Math.max(1, Math.round(c.seconds))} s` : ""}</span><button type="button" aria-label={`Take out ${c.name}`} onClick={() => drop(c)}><X size={18} aria-hidden="true" /></button></li>)}{opening ? <li className="ae-opening"><span role="status">Opening {opening}</span></li> : null}</ul>) : null}
+          {at.kind === "pick" ? (empty ? <Strip /> : <ul className="ae-grid">{clips.map((c, n) => <li key={c.id}><img src={c.thumb} alt={`${c.kind}: ${c.name}`} /><span className="ae-long">{n + 1}{c.kind === "video" ? `, ${Math.max(1, Math.round(c.seconds))} s` : ""}</span><button type="button" aria-label={`Take out ${c.name}`} onClick={() => drop(c)}><X size={18} aria-hidden="true" /></button></li>)}{!opening && clips.length < MOST && place === "clips" ? <li>{picker("Add more", false)}</li> : null}{opening ? <li className="ae-opening"><span role="status">Opening {opening}</span></li> : null}</ul>) : null}
         </section>
 
         <section className="ae-side">
           {at.kind === "pick" && empty ? <>
             <h1 ref={head} tabIndex={-1}>Your clips in. A film out.</h1>
-            <p>Pick about five photos and videos. The app finds the best moments, cuts them on the beat and adds music.</p>
+            <p>Pick about five photos and videos, up to 20 minutes each. The app finds the best moments, cuts them on the beat and adds music.</p>
             <div className="do">{picker("Pick photos and videos", true)}<Button kind="ghost" onClick={() => void add(examples)}>Try with examples</Button></div>
             <p className="muted">They stay on this device. Nothing is uploaded.</p>
           </> : null}
-          {at.kind === "pick" && !empty ? <>
-            <h1 ref={head} tabIndex={-1}>{clips.length} {clips.length === 1 ? "clip" : "clips"} ready</h1>
-            <div className="do"><Button kind="primary" disabled={!clips.length || opening > 0} onClick={first}><Clapperboard size={18} aria-hidden="true" /> Make my film</Button>{picker("Add more", false)}{f.held ? <Button kind="ghost" onClick={f.resume}><Undo2 size={18} aria-hidden="true" /> Back to my film</Button> : null}</div>
+          {at.kind === "pick" && !empty && place === "clips" ? <>
+            <h1 ref={head} tabIndex={-1}>{clips.length ? `${clips.length} ${clips.length === 1 ? "clip" : "clips"} ready` : opening ? "Opening your clips" : "No clips"}</h1>
+            <p>Tap Make my film and the app does the rest. Or choose the style and your words first.</p>
             {f.wrong ? <p className="ae-wrong" role="alert">{f.wrong}</p> : null}
             {wont}
+          </> : null}
+          {at.kind === "pick" && !empty && place === "style" ? <>
+            <h1 ref={head} tabIndex={-1}>How should it look?</h1>
+            {f.wrong ? <p className="ae-wrong" role="alert">{f.wrong}</p> : null}
             <Ask label="Say what you want" hint='Promo for Reels, 15 seconds. Start with "Big sale today".' value={text} onChange={setText} ready={PROMPTS} onReady={(t) => void use(t)} read={read}>
               {text.trim() && text !== used.current ? <div className="do"><Button onClick={() => use(text)}>Use this prompt</Button></div> : null}
             </Ask>
+            <h2 className="ae-or">Or choose</h2>
             <Setup wants={wants} set={f.set} hears={hears} />
           </> : null}
           {working ? <>
@@ -130,28 +168,20 @@ export default function AutoEdit() {
             <p className="muted">Keep this page open until it's done.</p>
             <div className="do"><Button onClick={f.stop}><Square size={16} aria-hidden="true" /> Stop</Button></div>
           </> : null}
-          {done && f.plan ? <>
-            <h1 ref={head} tabIndex={-1}>Your film is ready</h1>
-            {done.film.plan.seconds < Math.min(15, done.film.wants.seconds) - 1 && done.film.wants.style !== "talk" ? <p>It is {Math.round(done.film.plan.seconds)} seconds long. More or longer clips make it longer.</p> : null}
-            {done.film.left ? <p>{done.film.left === 1 ? "One clip isn't" : `${done.film.left} clips aren't`} in it: nearly the same as another, too short, or there was no room left.</p> : null}
-            {done.film.quiet ? <p>{hears || done.film.wants.say ? "Nobody was heard, so there are no captions." : "Captions need a voice-over here: type one and make the film again."}</p> : null}
-            {done.film.notes.map((n) => <p key={n} className="ae-wrong">{n}</p>)}
-            <div className="do"><Button kind={f.changed ? "quiet" : "primary"} disabled={saving} onClick={() => void save(done.film)}><Download size={18} aria-hidden="true" /> {saving ? "Saving" : "Save"}</Button><Button disabled={f.changed} onClick={() => void f.again({ ...wants, seed: wants.seed + 1 })}><Shuffle size={18} aria-hidden="true" /> Another version</Button>{f.before ? <Button kind="ghost" onClick={f.back}><Undo2 size={18} aria-hidden="true" /> The one before</Button> : null}<Button kind="ghost" onClick={f.pick}>Clips and style</Button></div>
-            <Ask label="Change something" hint="Another moment for shot 3" value={fix} onChange={setFix} ready={FIXES} onReady={(t) => { setFix(t); setFixed(null); }} read={fixed} error={f.wrong}>
-              <div className="do"><Button onClick={mend}>Change it</Button></div>
-            </Ask>
-            <section className="ae-cut" aria-label="Shots"><h2>Shots</h2>
-              {f.changed ? <div className="do ae-pending"><Button kind="primary" onClick={() => void f.again(wants)}><Clapperboard size={18} aria-hidden="true" /> Make the changes</Button><Button kind="ghost" onClick={f.forget}>Forget them</Button></div> : <p className="muted">Tap a shot to change it.</p>}
-              <Shots plan={f.plan} clips={clips} onChange={f.edit} />
-              <details className="ae-more" open={wants.cards.length > 0}><summary>Moving cards</summary><Cards cards={wants.cards} set={(cards) => f.set({ cards })} shots={f.plan.shots.length} /></details>
-              {done.film.wants.captions && f.words.length ? <Captions words={f.words} onLine={f.reline} /> : null}
-            </section>
-            <details className="ae-more"><summary>About this film</summary><section className="ae-result" aria-label="Test result"><dl>{rows(done.result).map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl><Button onClick={() => void copy(done.result)}><Copy size={16} aria-hidden="true" /> Copy the result</Button></section></details>
-          </> : null}
+          {done && f.plan ? <FilmStep f={f} done={done} clips={clips} head={head} hears={hears} quick={kept.quick} fix={fix} setFix={setFix} fixed={fixed} setFixed={setFixed} mend={mend} say={say} tab={tab} setTab={setTab} onNew={out} /> : null}
           {empty ? wont : null}
           {f.wrong && empty ? <p className="ae-wrong" role="alert">{f.wrong}</p> : null}
         </section>
       </main>
+      {at.kind === "pick" && !empty ? <div className="ae-bar"><p>{STYLES[wants.style].name}, {SHAPE[wants.shape]}, up to {wants.seconds} s{wants.cards.length ? `, ${wants.cards.length} ${wants.cards.length === 1 ? "card" : "cards"}` : ""}</p><div>
+        {f.held ? <Button onClick={() => go("film")}><Undo2 size={18} aria-hidden="true" /> Back to my film</Button> : place === "clips" ? <Button disabled={opening > 0} onClick={() => setPlace("style")}><SlidersHorizontal size={18} aria-hidden="true" /> Choose style</Button> : null}
+        <Button kind="primary" disabled={!clips.length || opening > 0} onClick={first}><Clapperboard size={18} aria-hidden="true" /> Make my film</Button></div></div> : null}
+      {done ? <div className="ae-bar">{f.changed && f.fits ? <><p>Your changes are not in the film yet.</p><div><Button onClick={f.forget}>Forget them</Button><Button kind="primary" onClick={() => void f.again(wants)}><Clapperboard size={18} aria-hidden="true" /> Make the changes</Button></div></>
+        : <div>{f.fits ? <Button onClick={() => void f.again({ ...wants, seed: wants.seed + 1 })}><Shuffle size={18} aria-hidden="true" /> Another version</Button> : null}<Button kind="primary" disabled={saving} onClick={() => void save(done)}><Download size={18} aria-hidden="true" /> {saving ? "Saving" : "Save"}</Button></div>}</div> : null}
+      {sheet === "settings" ? <Settings kept={kept} set={keepThis} saved={keep.saved} onClose={closeSheet} /> : null}
+      {sheet === "leave" ? <Sheet title="Leave this film?" onClose={closeSheet} actions={<><Button onClick={closeSheet}>Stay here</Button>{unsaved.length ? <Button disabled={saving} onClick={() => void save(unsaved[0])}><Download size={18} aria-hidden="true" /> Save</Button> : null}<Button kind="danger" onClick={leave}>Leave</Button></>}>
+        <p>{working ? "The film being made stops. " : ""}{!shown ? "The clips you picked go from the app." : !unsaved.length ? "Your film is saved." : unsaved[0] === shown ? "Save your film first if you want to keep it." : "Your film is saved, but the one before it isn't."}{f.changed || f.held?.draft || f.held?.lines ? " Your last changes are not in it yet." : ""} Your own photos and videos stay as they are.</p>
+      </Sheet> : null}
       {toast}
     </div>
   );

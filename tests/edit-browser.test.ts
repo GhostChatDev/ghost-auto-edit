@@ -13,6 +13,7 @@ test("files in, film out, in a browser", { timeout: 240_000 }, async (t) => {
       await p.locator("input[type=file]").setInputFiles(["sideways.mp4", "fast60.mov", "square.webm", "darkstart.mp4", "turned.jpg", "broken.mp4"].map(clip));
       await p.getByText("5 clips ready").waitFor();
       assert.match(await p.getByRole("alert").innerText(), /broken\.mp4/);
+      await p.getByRole("button", { name: "Choose style" }).click();
       await p.getByLabel("Words at the start").fill("A day by the sea");
       await p.getByRole("button", { name: "Make my film" }).click();
       await p.getByRole("heading", { name: "Your film is ready" }).waitFor({ timeout: 180_000 });
@@ -34,10 +35,10 @@ test("files in, film out, in a browser", { timeout: 240_000 }, async (t) => {
     });
     await t.test("another version is another film; stopping goes back to the one that was there", async () => {
       await p.getByRole("button", { name: "Another version" }).click();
-      await p.getByRole("button", { name: "Stop" }).click();
+      await p.getByRole("button", { name: "Stop", exact: true }).click();
       await p.getByRole("heading", { name: "Your film is ready" }).waitFor();
       assert.equal(await p.evaluate(() => document.activeElement?.tagName), "H1", "the focus isn't lost");
-      await p.getByRole("button", { name: "Clips and style" }).click();
+      await p.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: "Clips" }).click();
       await p.getByText("5 clips ready").waitFor();
     });
   });

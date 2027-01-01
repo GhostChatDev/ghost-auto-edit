@@ -68,8 +68,12 @@ function moment(item: Item, seconds: number, used: Used, seed: number, calm: boo
   const edge = edgeOf(item.seconds), walls = [edge - GAP, ...used.spans.flat(), item.seconds - edge + GAP].sort((a, b) => a - b);
   const last = item.seconds - edge - seconds;
   const step = Math.max(0.25, item.seconds / 200); // an hour-long clip is not tried at 14,000 places
-  for (let n = 0; edge + n * step <= last + 1e-6; n++) {
-    const from = edge + n * step, to = from + seconds;
+  // In a long clip the looks are far apart. Then a shot is only put where a look is in it: nothing is shown that nobody saw.
+  const apartBy = item.seconds / Math.max(1, item.looks.length), sparse = apartBy > 1, inside = Math.min(seconds, 2) * 0.2;
+  const places = sparse ? item.looks.flatMap((l) => [l.at - seconds / 2, l.at - inside, l.at - seconds + inside]).map((f) => Math.min(Math.max(f, edge), last)).filter((f) => f >= edge - 1e-6) : Array.from({ length: Math.max(0, Math.floor((last - edge + 1e-6) / step) + 1) }, (_, n) => edge + n * step);
+  const room = item.seconds / 12, crowd = (a: number, b: number) => (sparse ? Math.max(0, ...used.spans.map(([x, y]) => 1 - Math.max(0, a - y, x - b) / room)) : 0); // the shots of a long clip come from all over it
+  for (const [n, from] of places.entries()) {
+    const to = from + seconds;
     if (used.spans.some(([a, b]) => from < b + GAP && to > a - GAP)) continue;
     let ls = item.looks.filter((l) => l.at >= from && l.at <= to);
     if (!ls.length) ls = [...item.looks].sort((a, b) => Math.abs(a.at - (from + to) / 2) - Math.abs(b.at - (from + to) / 2)).slice(0, 1);
@@ -78,7 +82,7 @@ function moment(item: Item, seconds: number, used: Used, seed: number, calm: boo
     // In a short clip a shot in the middle would spoil the room for a second one: that costs.
     const a = Math.max(...walls.filter((x) => x <= from + 1e-6)) + GAP, b = Math.min(...walls.filter((x) => x >= to - 1e-6)) - GAP, all = holds(a, b);
     const lost = all > 1 ? (all - 1 - holds(a, from - GAP) - holds(to + GAP, b)) / all : 0;
-    const w = worth(ls) + 0.06 * noise(seed, item.id, n + 1) - 0.5 * lost;
+    const w = worth(ls) + 0.06 * noise(seed, item.id, n + 1) - 0.5 * lost - 0.2 * crowd(from, to);
     if (!best || w > best.worth) best = { from, worth: w, across: mean(ls.map((l) => l.across)), down: mean(ls.map((l) => l.down)) };
   }
   return best;
@@ -93,7 +97,7 @@ function forward(out: (Moment & { item: Item })[], long: number[]): void {
     if (item.kind === "photo" || run.every((m, i) => m.from === from[i])) continue;
     const after = (i: number) => long.slice(a + i, b).reduce((x, y) => x + y + GAP, -GAP); // what this shot and the rest of the run need
     for (let i = 0; i < run.length; i++) from[i] = Math.min(i ? Math.max(from[i], from[i - 1] + long[a + i - 1] + GAP) : from[i], end - after(i));
-    const seen = from.map((f, i) => item.looks.filter((l) => l.at >= f && l.at <= f + long[a + i]));
+    const wide = item.seconds / Math.max(1, item.looks.length) > 1 ? 1 : 0, seen = from.map((f, i) => item.looks.filter((l) => l.at >= f - wide && l.at <= f + long[a + i] + wide));
     if (from[0] < edgeOf(item.seconds) - 1e-6 || seen.some((ls) => !ls.length || ls.some(black))) continue;
     seen.forEach((ls, i) => { out[a + i] = { ...run[i], from: from[i], across: mean(ls.map((l) => l.across)), down: mean(ls.map((l) => l.down)) }; });
   }
@@ -159,13 +163,26 @@ export function makePlan(items: Item[], o: Ask): Plan | null {
 }
 
 const CLOSER = 1.14, BREATH = 0.1, LONGEST = 7, OVER = 2.4; // zoom of every second shot; seconds
+// Much more is said than fits: the film takes one part of it, another version the next part. A part begins after the longest pause near its place.
+export function partOf(items: Item[], seconds: number, seed: number): { item: number; from: number; parts: number } | null {
+  const all = items.flatMap((i) => (i.speech ?? []).map(([a, b], n, s) => ({ item: i.id, a, long: b - a, pause: n ? a - s[n - 1][1] : 9 })));
+  const total = all.reduce((t, x) => t + x.long, 0), parts = Math.floor(total / seconds);
+  if (parts < 2) return null;
+  const want = ((seed - 1) % parts) * seconds, near = seconds / 4;
+  let said = 0;
+  const open = all.map((x) => { const at = said; said += x.long; return { ...x, at }; }).filter((x) => Math.abs(x.at - want) <= near && total - x.at >= seconds * 0.9);
+  const first = want ? open.sort((x, y) => y.pause - x.pause || Math.abs(x.at - want) - Math.abs(y.at - want))[0] : { item: all[0].item, a: all[0].a };
+  return first ? { item: first.item, from: first.a, parts } : { item: all[0].item, from: all[0].a, parts };
+}
 // Somebody speaks: what is said stays in its order, the pauses go. Every second shot is a little closer, so a jump looks
 // meant. Photos and silent clips are laid over the middle of long stretches, while the voice goes on.
 export function talkPlan(items: Item[], o: Ask): Plan | null {
   const { fps = 30, seconds = 15 } = o, { bpm } = STYLES.talk, shots: Shot[] = [], over = items.filter((i) => !i.speech?.length && i.looks.length);
+  const part = partOf(items, seconds, o.seed ?? 1), begin = part ? items.findIndex((i) => i.id === part.item) : 0;
   let at = 0, close = false, next = 0;
   const put = (s: Omit<Shot, "start" | "frames" | "drift">, long: number, drift: Drift = "in") => { const frames = Math.min(Math.round(long * fps), Math.round(seconds * fps) - at); if (frames >= 6) { shots.push({ ...s, start: at, frames, drift }); at += frames; } };
-  for (const i of items) for (const [a, b] of i.speech ?? []) {
+  for (const [nth, i] of items.entries()) for (const [a, b] of i.speech ?? []) {
+    if (part && (nth < begin || (nth === begin && a < part.from))) continue;
     const from = Math.max(0, a - BREATH), to = Math.min(i.seconds, b + BREATH), parts = Math.max(1, Math.ceil((to - from) / LONGEST)), long = (to - from) / parts;
     for (let n = 0; n < parts; n++) {
       const t = from + n * long, near = [...i.looks].sort((x, y) => Math.abs(x.at - t) - Math.abs(y.at - t))[0], see = (when: number) => ({ item: i.id, from: when, across: near?.across ?? 0.5, down: near?.down ?? 0.5, ...(close ? { zoom: CLOSER } : {}) });

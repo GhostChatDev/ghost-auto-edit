@@ -1,5 +1,5 @@
 import { Choice, Field, Switch } from "#src/components/parts.tsx";
-import { lookOf, LOOK_IDS } from "#src/edit/looks.ts";
+import { lookOf, LOOK_IDS, LOOKS as LOOKS_BY, type LookId } from "#src/edit/looks.ts";
 import { JOIN_IDS, JOINS, LENGTHS, STYLE_IDS, STYLES } from "#src/edit/styles.ts";
 import { Cards } from "./Cards.tsx";
 import type { Speaker, Wants } from "#src/edit/wants.ts";
@@ -8,6 +8,7 @@ import type { Speaker, Wants } from "#src/edit/wants.ts";
 const SHAPES = [["upright", "Upright"], ["square", "Square"], ["wide", "Wide"]] as const;
 const SOUNDS = [["music", "Music"], ["both", "Music and clips"], ["clips", "Only clips"]] as const;
 const WHO = [["her", "Woman"], ["him", "Man"], ["robot", "Robot"]] as const;
+const LOUD = [["-1", "Quieter"], ["0", "Normal"], ["1", "Louder"]] as const;
 type Num = "pace" | "light" | "warm" | "colour";
 const LOOKS: { key: Num; label: string; options: [number, string][] }[] = [
   { key: "pace", label: "Cuts", options: [[-1, "Slower"], [0, "As the style"], [1, "Faster"]] },
@@ -17,39 +18,45 @@ const LOOKS: { key: Num; label: string; options: [number, string][] }[] = [
 ];
 
 export function Setup({ wants, set, hears }: { wants: Wants; set: (w: Partial<Wants>) => void; hears: boolean }) {
-  const talk = wants.style === "talk";
+  const talk = wants.style === "talk", sound = talk && wants.sound === "music" ? "both" : wants.sound;
   return (
     <div className="ae-setup">
       <div className="ae-styles" role="group" aria-label="Style">
         {STYLE_IDS.map((id) => <button key={id} type="button" aria-pressed={wants.style === id} onClick={() => set({ style: id })}><strong style={{ fontFamily: STYLES[id].words.font, fontWeight: STYLES[id].words.weight }}>{STYLES[id].name}</strong><small>{STYLES[id].says}</small></button>)}
       </div>
-      <div className="ae-part"><span id="ae-look">Look of the words</span>
-        <div className="ae-looks" role="group" aria-labelledby="ae-look">{LOOK_IDS.map((id) => { const k = lookOf(wants.style, id); return <button key={id} type="button" aria-pressed={wants.look === id} title={id === "style" ? "As the style has it" : k.says} style={{ background: k.panel, color: k.ink, fontFamily: k.font, fontWeight: k.weight }} onClick={() => set({ look: id })}><i aria-hidden="true" style={{ background: k.accent }} />{id === "style" ? "As the style" : k.name}</button>; })}</div>
-      </div>
       <Part label="Shape"><Choice label="Shape" options={SHAPES} value={wants.shape} onChange={(shape) => set({ shape })} /></Part>
       <Part label="Longest"><Choice label="Longest" options={LENGTHS.map((l) => [String(l), `${l} s`] as const)} value={String(wants.seconds)} onChange={(l) => set({ seconds: Number(l) })} /></Part>
       <Field label="Words at the start" maxLength={60} placeholder="A day by the sea" value={wants.words} onChange={(e) => set({ words: e.target.value })} />
       <Field label="Words at the end" maxLength={60} placeholder="Order now" value={wants.end} onChange={(e) => set({ end: e.target.value })} />
-      <details className="ae-more">
-        <summary>Moving cards{wants.cards.length ? ` (${wants.cards.length})` : ""}</summary>
-        <Cards cards={wants.cards} set={(cards) => set({ cards })} />
-      </details>
-      <details className="ae-more">
-        <summary>Voice, sound and colours</summary>
-        <div className="ae-setup">
+      <div className="ae-groups">
+        <Group title="Look of the words" now={lookName(wants.look)}>
+          <div className="ae-looks" role="group" aria-label="Look of the words">{LOOK_IDS.map((id) => { const k = lookOf(wants.style, id); return <button key={id} type="button" aria-pressed={wants.look === id} title={id === "style" ? "As the style has it" : k.says} style={{ background: k.panel, color: k.ink, fontFamily: k.font, fontWeight: k.weight }} onClick={() => set({ look: id })}><i aria-hidden="true" style={{ background: k.accent }} />{lookName(id)}</button>; })}</div>
+        </Group>
+        <Group title="Moving cards" now={wants.cards.length ? String(wants.cards.length) : "None"}>
+          <Cards cards={wants.cards} set={(cards) => set({ cards })} />
+          <Switch label="Confetti at the end" on={wants.confetti} onChange={(confetti) => set({ confetti })} />
+        </Group>
+        <Group title="Voice-over and captions" now={[wants.say.trim() ? "Voice" : "", wants.captions ? "captions" : ""].filter(Boolean).join(" and ").replace(/^c/, "C") || "Off"}>
           <Field as="textarea" rows={2} label="Voice-over" hint="Type it and the app says it. The voice is made by math, so it sounds a little like a computer." maxLength={400} placeholder="Look what just came in." value={wants.say} onChange={(e) => set({ say: e.target.value })} />
           {wants.say.trim() ? <Part label="Who speaks"><Choice<Speaker> label="Who speaks" options={WHO} value={wants.speaker} onChange={(speaker) => set({ speaker })} /></Part> : null}
-          <Part label="Sound"><Choice<Wants["sound"]> label="Sound" options={talk ? SOUNDS.slice(1) : SOUNDS} value={talk && wants.sound === "music" ? "both" : wants.sound} onChange={(sound) => set({ sound })} /></Part>
-          <Switch label="Sound effects on the cuts" on={wants.effects} onChange={(effects) => set({ effects })} />
           <Switch label="Captions" on={wants.captions} onChange={(captions) => set({ captions })} />
           {wants.captions && !hears ? <p className="muted">Here captions show the words of your voice-over. Words spoken in the clips can't be read on this device yet.</p> : null}
-          <Field as="select" label="Between the shots" value={wants.join} onChange={(e) => set({ join: e.target.value as Wants["join"] })}><option value="style">As the style</option>{JOIN_IDS.map((j) => <option key={j} value={j}>{JOINS[j].name}</option>)}</Field>
-          <Switch label="Confetti at the end" on={wants.confetti} onChange={(confetti) => set({ confetti })} />
+        </Group>
+        <Group title="Music and sound" now={SOUNDS.find(([v]) => v === sound)![1]}>
+          <Part label="Sound"><Choice<Wants["sound"]> label="Sound" options={talk ? SOUNDS.slice(1) : SOUNDS} value={sound} onChange={(v) => set({ sound: v })} /></Part>
+          {sound === "clips" ? null : <Part label="Music"><Choice label="Music" options={LOUD} value={String(wants.loud)} onChange={(v) => set({ loud: Number(v) as Wants["loud"] })} /></Part>}
+          <Switch label="Sound effects on the cuts" on={wants.effects} onChange={(effects) => set({ effects })} />
+        </Group>
+        <Group title="Cuts and colours" now={wants.join === "style" && !wants.inTurn && LOOKS.every((l) => !wants[l.key]) ? "As the style" : "Changed"}>
           <Switch label="Keep my order" on={wants.inTurn} onChange={(inTurn) => set({ inTurn })} />
+          <Field as="select" label="Between the shots" value={wants.join} onChange={(e) => set({ join: e.target.value as Wants["join"] })}><option value="style">As the style</option>{JOIN_IDS.map((j) => <option key={j} value={j}>{JOINS[j].name}</option>)}</Field>
           {LOOKS.map((l) => <Part key={l.key} label={l.label}><Choice label={l.label} options={l.options.map(([v, t]) => [String(v), t] as const)} value={String(wants[l.key])} onChange={(v) => set({ [l.key]: Number(v) })} /></Part>)}
-        </div>
-      </details>
+        </Group>
+      </div>
     </div>
   );
 }
+const lookName = (id: LookId) => (id === "style" ? "As the style" : LOOKS_BY[id].name);
+// What is chosen stands beside the name, so nothing has to be opened to know it.
+const Group = ({ title, now, children }: { title: string; now: string; children: React.ReactNode }) => <details className="ae-more ae-group"><summary><span>{title}</span><b>{now}</b></summary><div className="ae-setup">{children}</div></details>;
 const Part = ({ label, children }: { label: string; children: React.ReactNode }) => <div className="ae-part"><span aria-hidden="true">{label}</span>{children}</div>;
