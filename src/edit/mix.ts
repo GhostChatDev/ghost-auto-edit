@@ -5,7 +5,7 @@ import type { Stage } from "./music/band.mjs";
 import { RATE } from "./song.ts";
 
 export type Two = { L: ArrayLike<number>; R: ArrayLike<number> };
-export type Parts = { seconds: number; music?: Two; loud?: number; effects?: Two; clips?: Two; voice?: { wave: ArrayLike<number>; at: number } };
+export type Parts = { seconds: number; music?: Two; loud?: number; effects?: Two; clips?: Two; spoken?: Two; voice?: { wave: ArrayLike<number>; at: number } };
 const LOUD = [0.5, 1, 1.5]; // the music quieter, as it is, louder
 const CEILING = 0.89; // about -1 dB, so nothing breaks when an app makes the file smaller
 
@@ -17,12 +17,12 @@ export function evened(x: Two, aim = 0.13): number {
 
 export function mixDown(p: Parts): Stage {
   const n = Math.round(p.seconds * RATE), L = new Float64Array(n), R = new Float64Array(n), gain = p.clips ? evened(p.clips) : 1;
-  const over = p.voice ? loudness(p.voice.wave, RATE, p.voice.at) : [], own = p.clips ? loudness(p.clips.L, RATE).map((v) => v * gain) : [];
+  const said = p.voice ? loudness(p.voice.wave, RATE, p.voice.at) : [], put = p.spoken ? loudness(p.spoken.L, RATE) : [], over = Array.from({ length: Math.max(said.length, put.length) }, (_, i) => Math.max(said[i] ?? 0, put[i] ?? 0)), own = p.clips ? loudness(p.clips.L, RATE).map((v) => v * gain) : [];
   const ticks = Math.ceil(p.seconds / TICK) + 1, heard = Array.from({ length: ticks }, (_, i) => Math.max(over[i] ?? 0, own[i] ?? 0));
   const some = heard.some((v) => v > 0.02), back = some ? duck(heard) : [], under = over.length ? duck(Array.from({ length: ticks }, (_, i) => over[i] ?? 0), 0.15) : [];
   const at = (list: number[], i: number) => { if (!list.length) return 1; const t = i / RATE / TICK, k = Math.floor(t); return (list[k] ?? 1) + ((list[k + 1] ?? list[k] ?? 1) - (list[k] ?? 1)) * (t - k); };
   const add = (x: Two | undefined, vol: number, list: number[] = []) => { if (x) for (let i = 0; i < n; i++) { const g = vol * (list.length ? at(list, i) : 1); L[i] += (x.L[i] ?? 0) * g; R[i] += (x.R[i] ?? 0) * g; } };
-  add(p.music, (some ? 0.8 : 1) * LOUD[(p.loud ?? 0) + 1], back); add(p.effects, 1, under); add(p.clips, gain, under);
+  add(p.music, (some ? 0.8 : 1) * LOUD[(p.loud ?? 0) + 1], back); add(p.effects, 1, under); add(p.clips, gain, under); add(p.spoken, 1);
   if (p.voice) for (let i = 0, s = Math.round(p.voice.at * RATE); i < p.voice.wave.length && s + i < n; i++) { L[s + i] += p.voice.wave[i]; R[s + i] += p.voice.wave[i]; }
   return ceiling({ L, R });
 }

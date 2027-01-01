@@ -23,7 +23,7 @@ export function FilmStep({ f, done, clips, head, hears, quick, fix, setFix, fixe
   const tabs: [Tab, string][] = [["say", "Say it"], ["shots", "Shots"], ["cards", f.wants.cards.length ? `Cards (${f.wants.cards.length})` : "Cards"], ...(written ? [["captions", "Captions"] as [Tab, string]] : [])];
   return <>
     <h1 ref={head} tabIndex={-1}>Your film is ready</h1>
-    {film.plan.seconds < Math.min(15, film.wants.seconds) - (film.wants.tune ? 3.5 : 1) && film.wants.style !== "talk" ? <p>It is {Math.round(film.plan.seconds)} seconds long. More or longer clips make it longer.</p> : null}
+    {film.plan.seconds < Math.min(15, film.wants.seconds) - (film.wants.tune && film.wants.sound !== "clips" ? 3.5 : 1) && film.wants.style !== "talk" ? <p>It is {Math.round(film.plan.seconds)} seconds long. More or longer clips make it longer.</p> : null}
     {film.left ? <p>{film.left === 1 ? "One clip isn't" : `${film.left} clips aren't`} in it: nearly the same as another, too short, or there was no room left.</p> : null}
     {film.quiet ? <p>{hears || film.wants.say ? "Nobody was heard, so there are no captions." : "Captions need a voice-over here: type one and make the film again."}</p> : null}
     {film.notes.map((n) => <p key={n} className="ae-wrong">{n}</p>)}

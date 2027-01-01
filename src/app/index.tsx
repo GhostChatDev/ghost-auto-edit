@@ -71,7 +71,6 @@ export default function AutoEdit() {
       if (isBad(c)) setBad((b) => [...b, c]); else setClips((cs) => [...cs, c]);
     }
   };
-  // The songs of films that can still be gone back to stay; the others give their memory back.
   const song = async (file: File) => {
     const mine = round.current;
     setTuning({ on: true, wrong: "" });
@@ -79,9 +78,11 @@ export default function AutoEdit() {
     if (mine !== round.current) return;
     setTuning({ on: false, wrong: "why" in t ? t.why : "" });
     if ("why" in t) return;
-    const need = [t.id, done?.film.wants.tune, f.held?.film.wants.tune, f.before?.film.wants.tune];
-    setTunes((all) => [...all.filter((x) => x.id !== t.id && need.includes(x.id)), t]); f.set({ tune: t.id, ...(wants.sound === "clips" ? { sound: "both" } : {}) });
+    setTunes((all) => [...all.filter((x) => x.id !== t.id), t]); f.set({ tune: t.id, song: 0, ...(wants.sound === "clips" ? { sound: "both" } : {}) });
   };
+  // The songs of films that can still be gone back to stay; the others give their memory back.
+  const needed = f.tunes.join("\n");
+  useEffect(() => setTunes((all) => (all.every((x) => needed.includes(x.id)) ? all : all.filter((x) => needed.includes(x.id)))), [needed]);
   const drop = (c: Clip) => {
     if (clips.length === 1 && !shown && !opening) return leave();
     const n = clips.indexOf(c) + 1, after = (x: number) => (x === n ? 0 : x > n ? x - 1 : x);
@@ -145,7 +146,7 @@ export default function AutoEdit() {
   const wont = bad.length && at.kind === "pick" ? <div className="ae-wrong" role="alert"><ul>{bad.map((b) => <li key={b.id}><strong>{b.name}</strong> {b.why}</li>)}</ul></div> : null;
   return (
     <div className="app">
-      <Top name={NAME} inside={inside} step={at.kind === "pick" ? place : "film"} can={(to) => !working && !opening && (to === "film" ? Boolean(f.held) : clips.length > 0)} back={working ? "Stop and go back" : done ? "Back to the style" : place === "style" ? "Back to the clips" : "Back to the start"} onBack={stepBack} onGo={go} onSettings={() => setSheet("settings")} onLeave={out} />
+      <Top name={NAME} inside={inside} step={at.kind === "pick" ? place : "film"} can={(to) => !working && !opening && (to === "film" ? Boolean(f.held) && !tuning.on : clips.length > 0)} back={working ? "Stop and go back" : done ? "Back to the style" : place === "style" ? "Back to the clips" : "Back to the start"} onBack={stepBack} onGo={go} onSettings={() => setSheet("settings")} onLeave={out} />
       <main className={`ae is-${at.kind} at-${here}`}>
         <section className="ae-stage" aria-label="Your film">
           <canvas ref={f.canvas} className={`ae-film is-${shape}`} hidden={!working || early} aria-hidden="true" />
@@ -174,7 +175,7 @@ export default function AutoEdit() {
               {text.trim() && text !== used.current ? <div className="do"><Button onClick={() => use(text)}>Use this prompt</Button></div> : null}
             </Ask>
             <h2 className="ae-or">Or choose</h2>
-            <Setup wants={wants} set={f.set} hears={hears} song={{ name: tunes.find((t) => t.id === wants.tune)?.name ?? "", opening: tuning.on, wrong: tuning.wrong, pick: (x) => void song(x), drop: () => f.set({ tune: "" }) }} />
+            <Setup wants={wants} set={f.set} hears={hears} song={{ name: tunes.find((t) => t.id === wants.tune)?.name ?? "", longer: Boolean(tunes.find((t) => t.id === wants.tune)?.longer), opening: tuning.on, wrong: tuning.wrong, pick: (x) => void song(x), drop: () => f.set({ tune: "" }) }} />
           </> : null}
           {working ? <>
             <h1 ref={head} tabIndex={-1} aria-live="polite">{at.step === "music" && wants.captions ? "Writing the music and the captions" : SAYS[at.step]}</h1>
@@ -188,7 +189,7 @@ export default function AutoEdit() {
         </section>
       </main>
       {at.kind === "pick" && !empty ? <div className="ae-bar"><p>{STYLES[wants.style].name}, {SHAPE[wants.shape]}, up to {wants.seconds} s{wants.cards.length ? `, ${wants.cards.length} ${wants.cards.length === 1 ? "card" : "cards"}` : ""}</p><div>
-        {f.held ? <Button onClick={() => go("film")}><Undo2 size={18} aria-hidden="true" /> Back to my film</Button> : place === "clips" ? <Button disabled={opening > 0} onClick={() => setPlace("style")}><SlidersHorizontal size={18} aria-hidden="true" /> Choose style</Button> : null}
+        {f.held ? <Button disabled={tuning.on} onClick={() => go("film")}><Undo2 size={18} aria-hidden="true" /> Back to my film</Button> : place === "clips" ? <Button disabled={opening > 0} onClick={() => setPlace("style")}><SlidersHorizontal size={18} aria-hidden="true" /> Choose style</Button> : null}
         <Button kind="primary" disabled={!clips.length || opening > 0 || tuning.on} onClick={first}><Clapperboard size={18} aria-hidden="true" /> Make my film</Button></div></div> : null}
       {done ? <div className="ae-bar">{f.changed && f.fits ? <><p>Your changes are not in the film yet.</p><div><Button onClick={f.forget}>Forget them</Button><Button kind="primary" onClick={() => void f.again(wants)}><Clapperboard size={18} aria-hidden="true" /> Make the changes</Button></div></>
         : <div>{f.fits ? <Button onClick={() => void f.again({ ...wants, seed: wants.seed + 1 })}><Shuffle size={18} aria-hidden="true" /> Another version</Button> : null}<Button kind="primary" disabled={saving} onClick={() => void save(done)}><Download size={18} aria-hidden="true" /> {saving ? "Saving" : "Save"}</Button></div>}</div> : null}

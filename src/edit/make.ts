@@ -10,8 +10,8 @@ import type { Two } from "./mix.ts";
 import { listen, measure, paper, pictures, type Clip } from "./open.ts";
 import { big, caption, fontsOf, grade, join } from "./paint.ts";
 import { people, type Finder } from "./people.ts";
-import { partFor, type Sound, type Tune } from "./own-song.ts";
-import { inOrder, makePlan, partOf, type Item, type Plan, type Shot } from "./plan.ts";
+import { partFor, partUnder, type Sound, type Tune } from "./own-song.ts";
+import { beatsFor, inOrder, makePlan, partOf, type Item, type Plan, type Shot } from "./plan.ts";
 import { RATE } from "./song.ts";
 import { joinAt, LENGTHS, STYLES } from "./styles.ts";
 import { cardsOf, clipSound, endAt, settled, titleFor, track, VOICE_AT, type Voice } from "./track.ts";
@@ -25,6 +25,7 @@ export type Wish = {
   asked?: Change[]; changes?: Change[]; // exact changes, clips and shots counted from 1. asked: by the numbers of the film as it is seen; changes: one after the other
   shots?: Exact[]; // every shot said exactly
   plan?: Plan; said?: Word[]; // a cut list and captions that are there already: a changed film
+  otherPart?: boolean; // another part of the own song was asked for
   tune?: Tune; sounds?: Sound[]; // the person's own song (wants.tune says whether it is used), and single sounds
   keep?: { words: Word[]; plan: Plan }; // what was heard in an earlier cut, perhaps put right by hand: it goes with its clips into this one
   spoke?: { words: Word[]; long: number }; // captions of the same voice-over, put right by hand, and how long it was: another speaker takes another time
@@ -102,15 +103,13 @@ export async function make(o: Wish): Promise<Film> {
   const look = lookOf(wants.style, wants.look), timed = async <T>(s: Step, job: () => Promise<T>): Promise<T> => { onStep(s, 0); await pause(); signal.throwIfAborted(); const t = now(); try { return await job(); } finally { took[s] = now() - t; } };
   const [w, h] = await size(wants.shape, o.quick), voice = wants.say.trim() && o.speak ? await o.speak(wants.say, wants.speaker).then((v) => (v.wave.length ? v : undefined)) : undefined;
   // A voice-over longer than the film makes the film longer, up to the next length there is.
-  const bar = wants.tune ? 3.5 : 0, seconds = voice ? Math.max(wants.seconds, LENGTHS.find((l) => l - bar >= voice.seconds + VOICE_AT + 0.5) ?? 60) : wants.seconds;
-
-  const notes: string[] = [], own = wants.tune && wants.sound !== "clips" ? o.tune : undefined;
   if (wants.tune && !o.tune) throw new Trouble("Your song isn't here any more. Pick it again, or take our music.");
+  const notes: string[] = [], own = wants.tune && wants.sound !== "clips" ? o.tune : undefined, like = STYLES[wants.style].bpm, bpm = own && !o.plan ? partFor(own, wants.seconds, wants.song, { like }).bpm : undefined;
+  const seconds = voice ? Math.max(wants.seconds, LENGTHS.find((l) => (bpm ? (beatsFor(l, bpm) * 60) / bpm : l) >= voice.seconds + VOICE_AT + 0.5) ?? 60) : wants.seconds;
   if (wants.say.trim() && o.speak && !voice) notes.push("The voice reads English letters and numbers only, so there is no voice-over.");
   let plan = await timed("look", async () => {
     await Promise.all([...new Set([look, lookOf("product", wants.look), lookOf("talk", wants.look)].flatMap(fontsOf))].map((f) => document.fonts.load(f, `A${wants.words}${wants.end}${JSON.stringify(wants.cards)}`).catch(() => [])));
     const items = await study(clips, { ...o, talk: wants.style === "talk", onPart: (p) => onStep("look", p) });
-    const like = STYLES[wants.style].bpm, bpm = own && !o.plan ? partFor(own, seconds, wants.song, { like }).bpm : undefined;
     if (o.shots && !o.plan) { const p = exact(o.shots, items, { bpm: bpm ?? like, seed: wants.seed }); if (typeof p === "string") throw new Trouble(p); return p; }
     return o.plan ?? makePlan(items.filter((_, n) => !wants.out.includes(n + 1)), { style: wants.style, seconds, bpm, seed: wants.seed, inTurn: wants.inTurn, pace: wants.pace, least: voice && voice.seconds + VOICE_AT + 0.5 });
   });
@@ -131,6 +130,8 @@ export async function make(o: Wish): Promise<Film> {
 
   if (voice && voice.seconds + VOICE_AT > plan.seconds + 0.05) notes.push("The voice-over is longer than the film, so its end is cut off. Write fewer words, or make the film longer.");
 
+  if (own && o.otherPart) notes.push(partUnder(own, plan, wants.song).parts > 1 ? "This is another part of your own song. For our music, take your song out." : "Your song is only long enough for this one part.");
+  for (const [n, s] of (o.sounds ?? []).entries()) if (s.at >= plan.seconds) notes.push(`Sound ${n + 1} is at ${clock(s.at)}, after the end of the film, so it isn't heard.`);
   const kept = voice ? undefined : o.keep, cut: Plan = plan;
   let said: Word[] = o.said ?? (kept ? follow(kept.words, kept.plan, cut) : []), quiet = false;
   const tune = await timed("music", async () => {

@@ -44,9 +44,9 @@ for a thing give its preview picture as a photo.
 
 ## Own songs and sounds (Comet Kit)
 
-- `music`: a sound file for under the film, `{"files":[...],"music":"song.wav","out":"film.mp4"}`. Its best part is found and the cuts fall on its beat, so the film
-  may be up to a bar shorter than asked. "Another song" in `change_film` takes another part of it; `"music":""` goes back to the studio's own.
-- `sounds`: single sounds where you want them, `[{"file":"coin.wav","at":2.5,"loud":0.8}]`. Put them on a cut: `change_film` and the list of shots give the seconds.
+- `music`: a sound file for under the film, `{"files":[...],"music":"song.wav","out":"film.mp4"}`. The best part of its first five minutes is found and the cuts fall on its beat, so the film
+  may be up to a bar shorter than asked. A cut given in `shots` or changed by hand stays as it is. "Another song" in `change_film` takes another part of it; `"music":""` goes back to the studio's own.
+- `sounds`: single sounds where you want them, `[{"file":"coin.wav","at":2.5,"loud":0.8}]`. Put them on a cut: the list of shots gives the seconds. They keep their second when the film is cut anew; what comes after its end is said.
   A recorded voice gets `"speaks":true`, then the music steps back.
 - Comet Kit makes both: `make_song` (`{"recipe":{"kind":"music","tempo":104,"mood":"neon","length":30}}`) and `make_sound`. It has no speaking voice; that is `say` here.
 - Only songs the person made or may use.

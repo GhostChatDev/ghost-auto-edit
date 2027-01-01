@@ -29,6 +29,10 @@ test("much more talking than fits: one part, another version the next, each from
   const speech = Array.from({ length: 300 }, (_, i): Span => [i * 4, i * 4 + 3 - (i % 5 === 4 ? 1 : 0)]), item = { ...long(1, 20), speech }, starts = [1, 2, 3].map((seed) => { const p = talkPlan([item], { style: "talk", seconds: 30, seed })!; assert.equal(Math.round(p.seconds), 30); return p.shots[0].from; });
   assert.ok(starts[0] < 1 && starts[1] > 25 && starts[2] > starts[1] + 20, String(starts));
   for (const s of starts.slice(1)) assert.ok(speech.some(([a]) => Math.abs(a - 0.1 - s) < 0.01), String(s));
+  for (const [each, seconds] of [[12, 15], [20, 15], [40, 30], [1200, 15], [1200, 60]]) { // without pauses too, every version is another part
+    const talk = { ...long(1, 20), speech: Array.from({ length: Math.floor(1200 / each) }, (_, i): Span => [i * each, (i + 1) * each - (each < 1200 ? 0.5 : 0)]) }, from = [1, 2, 3, 4, 5, 6].map((seed) => { const p = talkPlan([talk], { style: "talk", seconds, seed })!; assert.equal(Math.round(p.seconds), seconds); return p.shots[0].from; });
+    assert.ok(from.every((f, i) => !i || f > from[i - 1] + seconds * 0.4), `${each}, ${seconds}: ${from}`);
+  }
   assert.equal(partOf([{ ...long(1, 20), speech: [[3, 8], [9, 20]] }], 30, 1), null); // what fits is taken whole
   const two = partOf([{ ...item, id: 7 }, { ...item, id: 8 }], 60, 15)!; assert.equal(two.item, 8); assert.equal(two.parts, 28);
 });

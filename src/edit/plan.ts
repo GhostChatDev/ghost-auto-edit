@@ -135,13 +135,15 @@ function best(items: Item[], most: number, seconds: number): Item[] {
 // Are the clips one after the other as they were picked?
 export const inOrder = (p: Plan, ids: number[]) => p.shots.every((s, n) => !n || ids.indexOf(s.item) >= ids.indexOf(p.shots[n - 1].item));
 
+// How many beats a film to the person's own song has: whole bars.
+export const beatsFor = (seconds: number, bpm: number) => Math.max(4, Math.floor((seconds * bpm) / 240 + 0.02) * 4);
 export type Ask = { style: StyleId; seconds?: number; fps?: number; seed?: number; inTurn?: boolean; pace?: -1 | 0 | 1; least?: number; bpm?: number }; // bpm: of the person's own song
 
 // null: there isn't enough to fill even 3.75 seconds. seconds: the longest film wanted; least: what a voice-over needs.
 // With few clips a short film at the style's own speed is better than a long one that drags; only when none fits may it drag.
 export function makePlan(items: Item[], o: Ask): Plan | null {
   const { fps = 30, seed = 1 } = o, { block } = STYLES[o.style], bpm = o.bpm ?? STYLES[o.style].bpm, ways = o.pace ? [o.pace > 0 ? [2] : [8, 4, 4], ...STYLES[o.style].ways] : STYLES[o.style].ways, beat = 60 / bpm, { keep } = withoutTwins(items);
-  const beatsIn = (long: number) => (o.bpm ? Math.max(4, Math.floor(long / beat / 4 + 0.02) * 4) : (block * long) / 15); // whole bars
+  const beatsIn = (long: number) => (o.bpm ? beatsFor(long, o.bpm) : (block * long) / 15);
   if (o.style === "talk") { const t = talkPlan(items, o); if (t) return t; }
   if (!keep.length) return null;
   const lively = STYLES[o.style].slow, least = o.least ?? 0, longest = o.seconds ?? 15;
@@ -171,9 +173,11 @@ export function partOf(items: Item[], seconds: number, seed: number): { item: nu
   if (parts < 2) return null;
   const want = ((seed - 1) % parts) * seconds, near = seconds / 4;
   let said = 0;
-  const open = all.map((x) => { const at = said; said += x.long; return { ...x, at }; }).filter((x) => Math.abs(x.at - want) <= near && total - x.at >= seconds * 0.9);
-  const first = want ? open.sort((x, y) => y.pause - x.pause || Math.abs(x.at - want) - Math.abs(y.at - want))[0] : { item: all[0].item, a: all[0].a };
-  return first ? { item: first.item, from: first.a, parts } : { item: all[0].item, from: all[0].a, parts };
+  const when = all.map((x) => { const at = said; said += x.long; return { ...x, at }; }), open = when.filter((x) => Math.abs(x.at - want) <= near && total - x.at >= seconds * 0.9);
+  const first = want ? open.sort((x, y) => y.pause - x.pause || Math.abs(x.at - want) - Math.abs(y.at - want))[0] : when[0];
+  if (first) return { item: first.item, from: first.a, parts };
+  const inside = when.filter((x) => x.at <= want).pop()!; // somebody speaks without a pause: then it begins in the middle
+  return { item: inside.item, from: inside.a + want - inside.at, parts };
 }
 // Somebody speaks: what is said stays in its order, the pauses go. Every second shot is a little closer, so a jump looks
 // meant. Photos and silent clips are laid over the middle of long stretches, while the voice goes on.
@@ -182,8 +186,9 @@ export function talkPlan(items: Item[], o: Ask): Plan | null {
   const part = partOf(items, seconds, o.seed ?? 1), begin = part ? items.findIndex((i) => i.id === part.item) : 0;
   let at = 0, close = false, next = 0;
   const put = (s: Omit<Shot, "start" | "frames" | "drift">, long: number, drift: Drift = "in") => { const frames = Math.min(Math.round(long * fps), Math.round(seconds * fps) - at); if (frames >= 6) { shots.push({ ...s, start: at, frames, drift }); at += frames; } };
-  for (const [nth, i] of items.entries()) for (const [a, b] of i.speech ?? []) {
-    if (part && (nth < begin || (nth === begin && a < part.from))) continue;
+  for (const [nth, i] of items.entries()) for (const [start, b] of i.speech ?? []) {
+    if (part && (nth < begin || (nth === begin && b <= part.from))) continue;
+    const a = part && nth === begin ? Math.max(start, part.from) : start;
     const from = Math.max(0, a - BREATH), to = Math.min(i.seconds, b + BREATH), parts = Math.max(1, Math.ceil((to - from) / LONGEST)), long = (to - from) / parts;
     for (let n = 0; n < parts; n++) {
       const t = from + n * long, near = [...i.looks].sort((x, y) => Math.abs(x.at - t) - Math.abs(y.at - t))[0], see = (when: number) => ({ item: i.id, from: when, across: near?.across ?? 0.5, down: near?.down ?? 0.5, ...(close ? { zoom: CLOSER } : {}) });

@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { times } from "../src/edit/measure.ts";
 import { mixDown, type Two } from "../src/edit/mix.ts";
-import { laid, partFor, strewn } from "../src/edit/own-song.ts";
-import { makePlan, type Item } from "../src/edit/plan.ts";
+import { laid, partFor, partUnder, strewn } from "../src/edit/own-song.ts";
+import { beatsFor, makePlan, type Item } from "../src/edit/plan.ts";
 import { songFor } from "../src/edit/song.ts";
 import { STYLE_IDS, STYLES } from "../src/edit/styles.ts";
 import { wav } from "../src/edit/music/sound.mjs";
@@ -40,6 +40,26 @@ test("the part is the one where the song is full, another number takes another, 
   assert.equal(partFor(x, 15, 0, { known: 119.9 }).bpm, 119.9);
   assert.equal(Math.round(partFor(drums(80, 40), 15, 0, { like: 160 }).bpm), 160); assert.equal(Math.round(partFor(drums(160, 40), 15, 0, { like: 90 }).bpm), 80);
 });
+test("waltzes and marches, slow and fast", () => {
+  for (const meter of [3, 4]) for (const bpm of [84, 96, 110, 125, 140, 150, 160, 174]) {
+    const gap = 60 / bpm, L = Float64Array.from({ length: 40 * RATE }, (_, i) => { const t = i / RATE, b = Math.floor(t / gap), x = t - b * gap; return b % meter ? 0.25 * Math.exp(-x * 30) * Math.sin(2 * Math.PI * 900 * x) : 0.7 * Math.exp(-x * 14) * Math.sin(2 * Math.PI * 65 * x); });
+    const r = partFor({ L, R: L }, 15, 0, { like: 128 }).bpm / bpm; assert.ok([0.5, 1, 2].some((k) => Math.abs(r - k) < 0.01), `${meter}/4 at ${bpm}: ${r}`);
+  }
+});
+test("there is enough of the song to the end of the film, and how many parts it has is known", () => {
+  for (const bpm of [76, 83, 91, 104, 118]) { const p = partFor(drums(bpm, 100, { full: 70 }), 28.4); assert.ok(p.to - p.from >= 28.3, `${bpm}: ${p.to - p.from}`); assert.ok(p.parts > 1); }
+  assert.equal(partFor(drums(120, 17), 15).parts, 1);
+});
+test("under a cut that was made to another song, a song keeps its own speed; whole numbers are heard as loud as others", () => {
+  const x = drums(133, 40); assert.ok(Math.abs(partUnder(x, { bpm: 104, seconds: 15 }).bpm - 133) < 0.2); assert.equal(partUnder(x, { bpm: 133.05, seconds: 15 }).bpm, 133.05);
+  const whole = { L: Int16Array.from(x.L, (v) => v * 32767), R: Int16Array.from(x.R, (v) => v * 32767), unit: 1 / 32767 }, a = partFor(x, 15), b = partFor(whole, 15); assert.ok(Math.abs(a.from - b.from) < 0.02 && Math.abs(a.bpm - b.bpm) < 0.05);
+  assert.ok(Math.abs(rms(laid(whole, a, 15).L) - rms(laid(x, a, 15).L)) < 0.002); assert.ok(Math.abs(rms(strewn([{ ...whole, at: 0, loud: 1 }], 15)!.L) - rms(Float64Array.from(x.L).subarray(0, 15 * RATE))) < 0.002);
+  assert.equal(beatsFor(15, 128), 32); assert.equal(beatsFor(15, 104), 24); assert.equal(beatsFor(3.75, 70), 4);
+});
+test("a voice that was recorded is as loud as it is put", () => {
+  const voice = { L: Float64Array.from({ length: 3 * RATE }, (_, i) => 0.1 * Math.sin((2 * Math.PI * 200 * i) / RATE)), R: new Float64Array(3 * RATE) }, at = (loud: number) => rms(Float64Array.from(mixDown({ seconds: 6, spoken: strewn([{ ...voice, at: 1, loud }], 6) }).L).subarray(RATE, 4 * RATE));
+  assert.ok(Math.abs(at(1) - 0.0707) < 0.002, String(at(1))); assert.ok(Math.abs(at(0.5) * 2 - at(1)) < 0.002);
+});
 test("a short song goes round in whole bars, every song is as loud as ours, and begins and ends without a click", () => {
   for (const [long, gain] of [[11, 1], [40, 0.05], [1, 1]]) {
     const d = drums(120, long), x = { L: Float64Array.from(d.L, (v) => v * gain), R: Float64Array.from(d.R, (v) => v * gain) }, p = partFor(x, 30), y = laid(x, p, 30);
@@ -61,14 +81,15 @@ test("a single sound is where it was put, and the music steps back for one that 
   assert.equal(x.L.length, 8 * RATE); const at = Float64Array.from(x.L); assert.ok(rms(at.subarray(0, 3 * RATE)) === 0 && Math.abs(rms(at.subarray(3 * RATE, 5 * RATE)) - 0.106) < 0.002); assert.equal(strewn([], 8), undefined);
   assert.equal(strewn([{ ...hum, at: 7.5, loud: 1 }], 8)!.L.length, 8 * RATE);
   const tone = { L: Float64Array.from({ length: 8 * RATE }, (_, i) => 0.15 * Math.sin((2 * Math.PI * 3000 * i) / RATE)), R: new Float64Array(8 * RATE) }, quiet = { L: new Float64Array(8 * RATE), R: Float64Array.from(x.L) };
-  const y = mixDown({ seconds: 8, music: tone, clips: { L: x.L, R: quiet.R } }), high = (a: number) => { let c = 0, s = 0; for (let i = a * RATE; i < (a + 0.5) * RATE; i++) { c += y.L[i] * Math.cos((2 * Math.PI * 3000 * i) / RATE); s += y.L[i] * Math.sin((2 * Math.PI * 3000 * i) / RATE); } return Math.hypot(c, s); };
+  const y = mixDown({ seconds: 8, music: tone, spoken: { L: x.L, R: quiet.R } }), high = (a: number) => { let c = 0, s = 0; for (let i = a * RATE; i < (a + 0.5) * RATE; i++) { c += y.L[i] * Math.cos((2 * Math.PI * 3000 * i) / RATE); s += y.L[i] * Math.sin((2 * Math.PI * 3000 * i) / RATE); } return Math.hypot(c, s); };
   assert.ok(high(4) < high(1) * 0.6, `${high(4)} ${high(1)}`);
 });
 test("an own song in the app", { timeout: 280_000 }, async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "song-")), song = join(dir, "my song with a very long name that a phone can not show in one line.wav"), none = join(dir, "silent.wav"), d = drums(104, 24);
+  const dir = mkdtempSync(join(tmpdir(), "song-")), song = join(dir, "my song with a very long name that a phone can not show in one line.wav"), none = join(dir, "silent.wav"), fast = join(dir, "fast.wav"), d = drums(104, 24);
   writeFileSync(song, wav({ L: d.L as Float64Array, R: d.R as Float64Array })); writeFileSync(none, wav({ L: new Float64Array(RATE), R: new Float64Array(RATE) }));
+  const at48 = wav({ L: d.L as Float64Array, R: d.R as Float64Array }); new DataView(at48.buffer, at48.byteOffset).setUint32(24, 48_000, true); new DataView(at48.buffer, at48.byteOffset).setUint32(28, 192_000, true); writeFileSync(fast, at48);
   try { await site(t, async (p) => {
-    const btn = (name: string) => p.getByRole("button", { name, exact: true }), ready = () => p.getByRole("heading", { name: "Your film is ready" }).waitFor({ timeout: 100_000 }), pick = (f: string) => p.locator(".ae-setup input[type=file]").setInputFiles(f);
+    const btn = (name: string) => p.getByRole("button", { name, exact: true }), ready = () => p.getByRole("heading", { name: "Your film is ready" }).waitFor({ timeout: 100_000 }), pickAgain = async () => { await p.getByRole("button", { name: /^Take out fast/ }).click(); await pick(song); await p.getByText("my song with").waitFor(); }, pick = (f: string) => p.locator(".ae-setup input[type=file]").setInputFiles(f);
     await btn("Settings").click(); await btn("Quick").click(); await btn("Done").click(); await p.locator("input[type=file]").setInputFiles(["fast60.mov", "square.webm", "turned.jpg"].map(clip)); await p.getByText("3 clips ready").waitFor(); await btn("Choose style").click();
     const group = p.locator("summary", { hasText: "Music and sound" });
     await t.test("a file without a sound is said, a song is taken and shown", async () => {
@@ -80,8 +101,14 @@ test("an own song in the app", { timeout: 280_000 }, async (t) => {
       await btn("Make my film").click(); await ready(); const long = Number(/([\d.]+) s/.exec((await p.locator(".ae-result dl").textContent())!)![1]), bars = long / (240 / 104);
       assert.ok(Math.abs(bars - Math.round(bars)) < 0.03, `${long} s`); assert.match((await p.locator(".ae-result dl").textContent())!, /All passed/);
     });
+    await t.test("the film can't be gone back to while a song opens, and a 48 kHz song of another name is taken too", async () => {
+      await btn("Back to the style").click(); await group.click(); await p.getByRole("button", { name: /^Take out my song/ }).click();
+      await p.evaluate(() => { const was = OfflineAudioContext.prototype.startRendering; OfflineAudioContext.prototype.startRendering = async function () { await new Promise((r) => setTimeout(r, 400)); return was.call(this); }; });
+      await pick(fast); await p.getByText("Opening your song").waitFor(); assert.ok(await btn("Back to my film").isDisabled()); assert.ok(await btn("Make my film").isDisabled());
+      await p.getByText("fast.wav").waitFor(); assert.ok(await btn("Back to my film").isEnabled()); await pickAgain(); await btn("Back to my film").click(); await ready();
+    });
     await t.test("another song is another part of it, and taking it out brings ours back", async () => {
-      await p.getByLabel("Change something").fill("Another song"); await btn("Change it").click(); await p.getByText("This is another part of your own song.").waitFor({ timeout: 100_000 });
+      await p.getByLabel("Change something").fill("Another song"); await btn("Change it").click(); await ready(); await p.getByText(/This is another part of your own song|only long enough for this one part/).waitFor({ timeout: 100_000 });
       await btn("Back to the style").click(); await group.click(); await p.getByRole("button", { name: /^Take out my song/ }).click(); await p.getByText("Use my own song").waitFor(); await btn("Make my film").click(); await ready();
       const long = Number(/([\d.]+) s/.exec((await p.locator(".ae-result dl").textContent())!)![1]); assert.ok([7.5, 15].includes(long), `${long} s`);
     });

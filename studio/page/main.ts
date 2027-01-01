@@ -19,7 +19,7 @@ import { wav } from "#src/edit/music/sound.mjs";
 import { ALL_FORMATS, BlobSource, Input } from "mediabunny";
 import { drawn, isFigure, type How } from "./figure.ts";
 
-type Ask = { wants: Wants; asked?: Change[]; changes?: Change[]; keep?: { words: Word[]; plan: Plan }; from?: Plan; fromCards?: Card[]; shots?: Exact[]; plan?: Plan; said?: Word[]; seen?: unknown[] };
+type Ask = { wants: Wants; asked?: Change[]; changes?: Change[]; keep?: { words: Word[]; plan: Plan }; from?: Plan; fromCards?: Card[]; shots?: Exact[]; plan?: Plan; said?: Word[]; otherPart?: boolean; seen?: unknown[] };
 const clips: Clip[] = [], made = new Map<number, File>(), stays = new AbortController().signal;
 let tune: Tune | undefined, sounds: Sound[] = [];
 let film: Film | null = null, bytes: Uint8Array | null = null;
@@ -45,9 +45,9 @@ const edit = {
   // The last files are the song (when there is one) and the single sounds.
   async look(how: How & { music?: boolean; sounds?: { at: number; loud: number; speaks: boolean }[] } = {}) {
     const given = [...document.querySelector<HTMLInputElement>("#files")!.files!], more = (how.music ? 1 : 0) + (how.sounds?.length ?? 0), files = given.slice(0, given.length - more), heard = given.slice(files.length), out = [];
-    const hear = async (f: File, most?: number) => { const t = await openSong(f, most); if ("why" in t) throw new Error(`${f.name}: ${t.why}`); return t; };
+    const hear = async (f: File, most?: number): Promise<Tune> => { const t = await openSong(f, most); if ("why" in t) throw new Error(`${f.name}: ${t.why}`); return t; };
     tune = how.music ? await hear(heard.shift()!) : undefined; sounds = [];
-    for (const s of how.sounds ?? []) sounds.push({ ...(await hear(heard.shift()!, 60)), ...s });
+    for (const s of how.sounds ?? []) sounds.push({ ...(await hear(heard.shift()!, 180)), ...s });
     for (const [n, f] of files.entries()) {
       const own = isFigure(f) ? await drawn(f, n, how, (p) => tell(`drawing the 3D figure of clip ${n + 1}, ${Math.round(p * 100)}%`)).catch((e: Error) => ({ id: n + 1, name: f.name, why: e.message })) : null;
       if (own && "file" in own) made.set(n + 1, own.file);

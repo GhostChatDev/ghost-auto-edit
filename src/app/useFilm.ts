@@ -16,7 +16,8 @@ export type Done = { url: string; film: Film; result: Result; quick: boolean; me
 export type At = { kind: "pick" } | { kind: "work"; step: Step; part: number; old: Done | null } | ({ kind: "done" } & Done);
 type Mended = { words: Word[]; plan: Plan; say: string; long?: number }; // captions put right by hand, the cut they belong to, and the voice-over they write down
 type Held = Done & { draft: Plan | null; lines: Word[] | null; cards: Card[]; end: string }; // the film while the clips are looked at again, with what was still waiting
-const CUT: (keyof Wants)[] = ["style", "seconds", "pace", "inTurn", "out", "seed", "tune"]; // these cut the film anew; the rest leaves the shots as they are
+const CUT: (keyof Wants)[] = ["style", "seconds", "pace", "inTurn", "out", "seed"]; // these cut the film anew; the rest leaves the shots as they are
+const song = (w: Wants) => (w.sound === "clips" ? "" : w.tune); // the person's own song, where it is heard: the cuts fall on its beat
 const SAID: (keyof Wants)[] = ["say", "speaker", "sound", "style"];
 const same = (a: Wants, b: Wants, keys: (keyof Wants)[]) => keys.every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k]));
 
@@ -30,7 +31,7 @@ export function useFilm(clips: Clip[], start: () => Wants, quick: boolean, tunes
   const done = at.kind === "done" ? at : null, plan = draft ?? done?.film.plan ?? null, items = () => clips.map((x) => x.item ?? { id: x.id, kind: x.kind, seconds: x.seconds, looks: [] }); // one picked just now was not looked at yet
   const set = (w: Partial<Wants>) => setWants((x) => ({ ...x, ...w }));
 
-  const run = async (w: Wants, o: { plan?: Plan; asked?: Change[]; notes?: string[] } = {}) => {
+  const run = async (w: Wants, o: { plan?: Plan; asked?: Change[]; notes?: string[]; otherPart?: boolean } = {}) => {
     const mine = gone.current, left = () => mine !== gone.current; // the person went back to the start meanwhile: then nothing of this is shown
     const last = done, old = last ?? held, shown = draft ?? held?.draft ?? (last ?? held)?.film.plan, seen = last ? wants.cards : held?.cards, mends = last ? lines && { lines, film: last.film } : held?.lines && { lines: held.lines, film: held.film }, c = (control.current = new AbortController()), cards = wants.cards, end = wants.end, hand = Boolean(draft || held?.draft || old?.film.plan.hand);
     setWants(w); setWrong(""); setAt({ kind: "work", step: "look", part: 0, old });
@@ -46,7 +47,7 @@ export function useFilm(clips: Clip[], start: () => Wants, quick: boolean, tunes
       const mended: Mended | undefined = mends ? { words: mends.lines, plan: mends.film.plan, say: mends.film.wants.say, long: mends.film.spoke } : (last ?? held)?.mended;
       const fits = mended && mended.say.trim() === w.say.trim(), put = w.captions && fits ? mended : undefined, spoke = put?.long ? { words: put.words, long: put.long } : undefined, keep = put && !spoke ? { words: put.words, plan: put.plan } : undefined;
       const said = !put && o.plan && o.plan === last?.film.plan && same(w, last.film.wants, SAID) && last.film.said.length ? last.film.said : undefined;
-      const film = await make({ quick, tune: tunes.find((t) => t.id === w.tune), plan: o.plan, asked: o.asked, from: shown, fromCards: seen, ...(await helpers()), clips, wants: w, said, keep, spoke, canvas: canvas.current!, signal: c.signal, onStep: (step, part) => left() || setAt({ kind: "work", step, part, old }) });
+      const film = await make({ quick, otherPart: o.otherPart, tune: tunes.find((t) => t.id === w.tune), plan: o.plan, asked: o.asked, from: shown, fromCards: seen, ...(await helpers()), clips, wants: w, said, keep, spoke, canvas: canvas.current!, signal: c.signal, onStep: (step, part) => left() || setAt({ kind: "work", step, part, old }) });
       if (left()) return;
       if (hand && !o.plan) film.notes.push("The shots are chosen anew, so the changes you made to single shots are not in this one.");
       film.notes.push(...(o.notes ?? []));
@@ -66,13 +67,13 @@ export function useFilm(clips: Clip[], start: () => Wants, quick: boolean, tunes
   // Again with what is wanted now: the same shots where they can stay, a new cut where they can't.
   const again = (w: Wants, a?: Asked) => {
     const film = done?.film, next = { ...w, seed: w.seed + (a?.again ? 1 : 0), song: w.song + (a?.song ? 1 : 0) }, asked = a?.changes ?? [];
-    if (!film || !plan || !same(next, film.wants, CUT)) {
+    if (!film || !plan || !same(next, film.wants, CUT) || song(next) !== song(film.wants)) {
       const lost = film ? asked.filter((c) => byShot(c)) : [];
       return run(next, { asked: asked.filter((c) => !film || !byShot(c)), notes: lost.length ? ["The film is cut anew, so its shots have new numbers. What you asked for single shots was not done: look at the new shots and say it again."] : [] });
     }
     const got = changeAll(plan, items(), asked, next.seed);
     if (got.notes.length) { setWrong(got.notes.join(" ")); return; }
-    return run({ ...next, cards: moveCards(next.cards, got.now) }, { plan: asked.length ? got.plan : plan, notes: a?.song && next.tune ? ["This is another part of your own song. For the app's music, take your song out in Style."] : [] });
+    return run({ ...next, cards: moveCards(next.cards, got.now) }, { plan: asked.length ? got.plan : plan, otherPart: a?.song });
   };
   // One change in the list. Gives back which shot the tools stay with, or null when it couldn't be done.
   const edit = (c: Change, follow = -1): number | null => {
@@ -86,6 +87,7 @@ export function useFilm(clips: Clip[], start: () => Wants, quick: boolean, tunes
   const newer = Boolean(held && !same(wants, { ...held.film.wants, cards: held.cards, end: held.end }, Object.keys(wants) as (keyof Wants)[])); // something else was chosen since
   const waiting = Boolean(done && !same(wants, done.film.wants, ["cards", "end"]));
   return {
+    tunes: [wants, later?.wants, done?.film.wants, held?.film.wants, before?.film.wants, at.kind === "work" ? at.old?.film.wants : undefined].flatMap((w) => w?.tune || []), // the songs something here still needs
     wants, set, at, done, plan, changed: Boolean(draft || lines || waiting), words: lines ?? done?.film.said ?? [],
     reline: (l: Line, text: string) => { if (done) setLines(reword(lines ?? done.film.said, l, text)); }, before, wrong, setWrong, canvas, edit, again,
     held, fits: Boolean(whole(done)), newer, first: (w: Wants, a?: Asked | null) => { forgetAll(); return run(w, { asked: a?.changes }); },

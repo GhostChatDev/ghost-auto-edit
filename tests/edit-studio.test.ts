@@ -128,6 +128,11 @@ test("an own song and a single sound go into the film, stay when it is changed, 
   const made = await studio("make_film", { files: CLIPS, music: song, sounds: [{ file: ping, at: 1.5 }], out, wants: { shape: "square" } }); assert.ok(made.ok, made.text); assert.ok(Math.abs(said().plan.bpm - 104) < 0.2); assert.equal(said().sounds[0].loud, 1);
   const shots = JSON.stringify(said().plan.shots), more = await studio("change_film", { film: out, prompt: "Brighter", sounds: [] }); assert.ok(more.ok, more.text); assert.equal(said().music, song); assert.equal(said().sounds, undefined); assert.equal(JSON.stringify(said().plan.shots), shots);
   const ours = await studio("change_film", { film: out, music: "" }); assert.ok(ours.ok, ours.text); assert.equal(said().plan.bpm, 128); assert.equal(said().music, undefined);
+  // A cut made by hand stays under another song; the same name with other music in it is another song; what can't be heard is said.
+  const byHand = await studio("make_film", { files: CLIPS, out, music: song, sounds: [{ file: ping, at: 30 }], shots: [{ clip: 1, from: 0.2, seconds: 0.9 }, { clip: 2, from: 0.1, seconds: 0.9 }, { clip: 3, seconds: 0.9 }], wants: { shape: "square", sound: "clips" } }); assert.ok(byHand.ok, byHand.text); assert.match(byHand.text, /Sound 1 is at 0:30, after the end/); assert.match(byHand.text, /so it has both/); assert.equal(said().wants.sound, "both");
+  const hand = JSON.stringify(said().plan.shots); writeFileSync(song, wav({ L: L.slice(0, 44_100 * 15), R: L.slice(0, 44_100 * 15) }));
+  const again = await studio("change_film", { film: out, music: song }); assert.ok(again.ok, again.text); assert.equal(JSON.stringify(said().plan.shots), hand); assert.match(again.text, /The cut stays as it was made by hand/);
+  const same = await studio("change_film", { film: out, music: song }); assert.match(same.text, /Nothing to change/);
   const none = await studio("make_film", { files: CLIPS, music: join(dir, "nowhere.wav"), out: join(dir, "x.mp4") }); assert.match(none.text, /The song is not there/);
   const own = await studio("make_film", { files: CLIPS, sounds: [{ file: CLIPS[2], at: 0 }], out: join(dir, "x.mp4") }); assert.match(own.text, /can't be read as sound/); assert.ok(!existsSync(join(dir, "x.mp4")));
 });
