@@ -2,7 +2,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawn } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -155,4 +155,23 @@ test("an own song and a single sound go into the film, stay when it is changed, 
   const same = await studio("change_film", { film: out, music: song }); assert.match(same.text, /Nothing to change/);
   const none = await studio("make_film", { files: CLIPS, music: join(dir, "nowhere.wav"), out: join(dir, "x.mp4") }); assert.match(none.text, /The song is not there/);
   const own = await studio("make_film", { files: CLIPS, sounds: [{ file: CLIPS[2], at: 0 }], out: join(dir, "x.mp4") }); assert.match(own.text, /can't be read as sound/); assert.ok(!existsSync(join(dir, "x.mp4")));
+});
+
+test("somebody talks: the studio listens by itself and makes the whole edit; without its listener it says so", { timeout: 300_000 }, async (t) => {
+  const models = join(import.meta.dirname, "../public/models"), talk = join(import.meta.dirname, "ai-clips/talking.mp4");
+  if (!existsSync(join(models, "list.json"))) return t.skip("npm run models first");
+  const ear = join(dir, "listener"), was = process.env.AUTO_EDIT_LISTENER; cpSync(models, ear, { recursive: true }); renameSync(join(ear, "ort.js"), join(ear, "ort.mjs"));
+  t.after(() => { if (was === undefined) delete process.env.AUTO_EDIT_LISTENER; else process.env.AUTO_EDIT_LISTENER = was; });
+  process.env.AUTO_EDIT_LISTENER = ear;
+  const heard = await studio("listen", { file: talk, out: join(dir, "talk.json") });
+  assert.match(heard.text, /do you know this mistake/i); assert.match(heard.text, /\$?12/); assert.match((await studio("listen", { file: CLIPS[0] })).text, /Nobody speaks/);
+  assert.ok(JSON.parse(readFileSync(join(dir, "talk.json"), "utf8")).every((w: { start: number; end: number; text: string }) => w.end >= w.start && w.text));
+  const film = join(dir, "talk.mp4"), made = await studio("make_film", { files: [talk], out: film, prompt: "Edit it for me." }), told = () => JSON.parse(readFileSync(join(dir, "talk.film.json"), "utf8"));
+  assert.ok(made.ok, made.text); assert.doesNotMatch(made.text, /listened to/);
+  const words = told().said.map((w: { text: string }) => w.text).join(" ").toLowerCase();
+  assert.match(words, /do you know this mistake/); assert.doesNotMatch(words, /\bu+m\b/); assert.equal(words.split("people").length, 2, words);
+  const anew = await studio("change_film", { film, prompt: "Another version." });
+  assert.ok(anew.ok, anew.text); assert.match(told().said.map((w: { text: string }) => w.text).join(" "), /mistake/, "a new cut still knows the words");
+  process.env.AUTO_EDIT_LISTENER = join(dir, "nowhere"); const real = globalThis.fetch; globalThis.fetch = async () => new Response("", { status: 403 });
+  try { const { use } = await import(`${pathToFileURL(join(HOME, "tools.mjs")).href}?deaf`), deaf = await use("make_film", { files: [talk], out: join(dir, "deaf.mp4"), prompt: "Edit it for me." }); assert.ok(deaf.ok, deaf.text); assert.match(deaf.text, /could be listened to.*403.*only the pauses/s); } finally { globalThis.fetch = real; }
 });

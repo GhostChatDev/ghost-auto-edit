@@ -62,3 +62,15 @@ export function duck(levels: number[], low = 0.25): number[] {
   let v = 1;
   return Array.from(levels, (_, i) => { const heard = [0, 1, 2, 3].some((k) => (levels[i + k] ?? 0) > on); v += ((heard ? low : 1) - v) * (heard ? 0.45 : 0.06); return v; });
 }
+
+// The places where somebody speaks, in pieces as long as the listener takes.
+const PIECE = 55; // seconds
+export function piecesOf(speech: Span[], seconds: number): Span[] {
+  const out: Span[] = [];
+  for (const [x, y] of speech) for (let a = Math.max(0, x - 0.25); a < y; ) {
+    const b = Math.min(seconds, y + 0.25), l = out[out.length - 1];
+    if (l && b - l[0] <= PIECE) { l[1] = b; break; }
+    out.push([a, Math.min(b, a + PIECE)]); a += PIECE;
+  }
+  return out;
+}
