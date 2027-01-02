@@ -1,5 +1,5 @@
 // What is said in a clip, word by word, heard on this computer: nothing is sent. The listener is the small Whisper of the app. It is
-// not in the packed studio (64 MB), so it is fetched once from the releases of this project, each file by its SHA-256, and kept.
+// not in the packed studio (64 MB), so it is fetched once from the branch listener-1 of this project, each file by its SHA-256, and kept.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { NEEDS, listen } from './engine/ear.mjs';
 import { hasFfmpeg, numbers } from './ffmpeg.mjs';
 
-const FROM = 'https://github.com/GhostChatDev/ghost-auto-edit/releases/download/listener-1', MOST = 360;
+const FROM = 'https://raw.githubusercontent.com/GhostChatDev/ghost-auto-edit/34d4f156968980727c5be528263858fab65ba2c0', MOST = 360; // the branch listener-1, by its exact commit
 const home = () => process.env.AUTO_EDIT_LISTENER || join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'ghost-auto-edit/listener-1');
 const sum = (b) => createHash('sha256').update(b).digest('hex');
 const kept = (name) => (name === 'ort.js' ? 'ort.mjs' : name); // Node asks for this ending
