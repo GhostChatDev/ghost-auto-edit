@@ -118,8 +118,8 @@ Give the `.glb` of a hero or person with moves in `files`, like a video. It is d
    `{"files":["ninja.glb"],"moves":["walk","strike","win"],"out":"film.mp4","shots":[{"clip":1,"from":0.2,"seconds":1.5},{"clip":1,"from":2.5,"seconds":1.5}]}`
 3. `moves` counts for all heroes in the film. `change_film` remembers them; for other moves make the film again.
 
-Each hero takes about 20 seconds to draw on a computer without a graphics card. A `.glb` without moves (a thing, a house) and sprite sheets of Comet Kit can't be used yet:
-for a thing give its preview picture as a photo.
+Each hero takes about 20 seconds to draw on a computer without a graphics card. A `.glb` without moves (a crate, a house) turns once around in 5 seconds; its move is called `turn`. Sprite sheets of Comet Kit can't be used yet:
+for those give the preview picture as a photo.
 
 ## Own songs and sounds (Comet Kit)
 

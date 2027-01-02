@@ -15,12 +15,13 @@ export type Clip = {
   about: string; // for the result: what kind of file it is
   thumb: string; track?: InputVideoTrack; heard?: InputAudioTrack; // heard: its sound, when it has one that can be played here
   load?: (w: number, h: number, across: number, down: number) => Promise<Photo>; // a photo for a film of this size; the caller closes it
+  file?: File; // where it came from, for a HyperFrames project
   item?: Item; // what measuring found
   hero?: { file: File; moves: string[]; shape: Shape; nth: number }; // a 3D hero: what it was drawn from and for which shape (src/app/heroes.ts)
   close: () => void;
 };
 export type Photo = { picture: HTMLCanvasElement; across: number; down: number; close: () => void };
-export type Bad = { id: number; name: string; why: string };
+export type Bad = { id: number; name: string; why: string; odd?: true }; // odd: a kind that can't be opened here; ffmpeg may
 export const isBad = (c: Clip | Bad): c is Bad => "why" in c;
 
 // What shows through a see-through picture (a product cut out of its background).
@@ -64,11 +65,11 @@ async function openPhoto(f: File, id: number): Promise<Clip> {
 }
 
 async function openVideo(f: File, id: number): Promise<Clip | Bad> {
-  const input = new Input({ source: new BlobSource(f), formats: ALL_FORMATS }), bad = (why: string): Bad => { input.dispose(); return { id, name: f.name, why }; };
+  const input = new Input({ source: new BlobSource(f), formats: ALL_FORMATS }), bad = (why: string, odd?: true): Bad => { input.dispose(); return { id, name: f.name, why, odd }; };
   try {
     const track = await input.getPrimaryVideoTrack();
     if (!track) return bad("There is no picture in this file.");
-    if (!(await track.canDecode())) return bad("This phone or browser can't open this kind of video.");
+    if (!(await track.canDecode())) return bad("This phone or browser can't open this kind of video.", true);
     const [width, height, end, first, codec, hdr] = await Promise.all([track.getDisplayWidth(), track.getDisplayHeight(), track.computeDuration(), track.getFirstTimestamp(), track.getCodecParameterString(), track.hasHighDynamicRange()]);
     const own = await input.getPrimaryAudioTrack(), heard = own && (await own.canDecode()) ? own : undefined;
     if (end - Math.max(0, first) < SHORTEST) return bad("This clip is shorter than one second, too short to use.");
@@ -81,11 +82,12 @@ async function openVideo(f: File, id: number): Promise<Clip | Bad> {
       p.close();
       if (worth > best) { best = worth; clip.thumb = url; }
     }
-    return clip.thumb ? clip : bad("This phone or browser can't play this video.");
-  } catch { return bad("This file can't be read."); }
+    return clip.thumb ? clip : bad("This phone or browser can't play this video.", true);
+  } catch { return bad("This file can't be read.", true); }
 }
 
-export async function open(f: File, id: number): Promise<Clip | Bad> {
+export async function open(f: File, id: number): Promise<Clip | Bad> { const c = await opened(f, id); return isBad(c) ? c : Object.assign(c, { file: f }); }
+async function opened(f: File, id: number): Promise<Clip | Bad> {
   if (!isPhoto(f)) return openVideo(f, id);
   try { return await openPhoto(f, id); } catch { return { id, name: f.name, why: "This photo can't be opened here." }; }
 }

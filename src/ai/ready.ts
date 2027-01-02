@@ -6,7 +6,7 @@ const allowed = () => { try { return !!new WebAssembly.Module(Uint8Array.of(0, 9
 
 let known: Promise<boolean> | undefined;
 export const aiReady = (): Promise<boolean> => (known ??= (async () => {
-  if (!/^https?:/.test(document.baseURI) || !allowed()) return false;
+  if (/^file:/.test(document.baseURI) || !allowed()) return false;
   try {
     const r = await fetch(`${models()}list.json`, { cache: "no-cache" });
     if (!r.ok) return false;

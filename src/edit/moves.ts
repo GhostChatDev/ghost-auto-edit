@@ -10,6 +10,10 @@ const LEAST = 2.4, BLEND = 0.25, REST = 0.5; // seconds
 
 export const moveOf = (name: string, seconds: number): Move => { const plain = name.replace(/-loop$/, ""); return { name: plain, seconds, loop: plain !== name || ROUND.test(plain) }; };
 
+// A thing (a crate, a house, a lamp) has no moves: it turns once around.
+export const TURN: Move = { name: "turn", seconds: 5, loop: true };
+export const isThing = (have: Move[]) => !have.some((m) => m.seconds > 0);
+
 // A file with a 3D figure, and which moves stand in it: read from its first part alone, without opening the figure. null: it is no such file.
 export const isFigure = (f: { name: string }) => /\.glb$/i.test(f.name);
 export function movesIn(bytes: ArrayBuffer): Move[] | null {

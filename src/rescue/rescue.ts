@@ -5,7 +5,7 @@ import type { Said } from "./worker.ts";
 const home = () => new URL(`${import.meta.env.BASE_URL}ffmpeg/`, document.baseURI).href;
 let known: Promise<boolean> | undefined;
 export const canRescue = (): Promise<boolean> => (known ??= (async () => {
-  if (!/^https?:/.test(document.baseURI)) return false;
+  if (/^file:/.test(document.baseURI)) return false;
   try { const r = await fetch(`${home()}list.json`); return r.ok && Array.isArray((await r.json().catch(() => null))?.files); } catch { known = undefined; return false; }
 })());
 

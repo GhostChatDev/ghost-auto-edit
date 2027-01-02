@@ -90,7 +90,7 @@ test("an own song in the app", { timeout: 280_000 }, async (t) => {
   const at48 = wav({ L: d.L as Float64Array, R: d.R as Float64Array }); new DataView(at48.buffer, at48.byteOffset).setUint32(24, 48_000, true); new DataView(at48.buffer, at48.byteOffset).setUint32(28, 192_000, true); writeFileSync(fast, at48);
   try { await site(t, async (p) => {
     const btn = (name: string) => p.getByRole("button", { name, exact: true }), ready = () => p.getByRole("heading", { name: "Your film is ready" }).waitFor({ timeout: 100_000 }), pickAgain = async () => { await p.getByRole("button", { name: /^Take out fast/ }).click(); await pick(song); await p.getByText("my song with").waitFor(); }, pick = (f: string) => p.locator(".ae-setup input[type=file]").setInputFiles(f);
-    await btn("Settings").click(); await btn("Quick").click(); await btn("Done").click(); await p.locator("input[type=file]").setInputFiles(["fast60.mov", "square.webm", "turned.jpg"].map(clip)); await p.getByText("3 clips ready").waitFor(); await btn("Choose style").click();
+    await btn("Settings").click(); await p.locator("summary", { hasText: /^Picture/ }).click(); await btn("Quick").click(); await btn("Done").click(); await p.locator("input[type=file]").setInputFiles(["fast60.mov", "square.webm", "turned.jpg"].map(clip)); await p.getByText("3 clips ready").waitFor(); await btn("Choose style").click();
     const group = p.locator("summary", { hasText: "Music and sound" });
     await t.test("a file without a sound is said, a song is taken and shown", async () => {
       await group.click(); await pick(none); await p.getByText("Nothing can be heard in this file.").waitFor(); await pick(clip("turned.jpg")); await p.getByText("This file can't be read as sound.").waitFor();

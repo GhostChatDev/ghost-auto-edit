@@ -1,10 +1,10 @@
-// A 3D figure with moves (a GLB, as Comet Kit makes them) becomes an ordinary clip: drawn in the film's shape, move after
+// A 3D figure with moves, or a thing without them (a GLB, as Comet Kit makes them), becomes an ordinary clip: drawn in the film's shape, move after
 // move, while the camera goes slowly from side to side. After that the editor knows no difference. Same file, same clip.
 import { BufferTarget, CanvasSource, Mp4OutputFormat, Output, Quality } from "mediabunny";
 import { AnimationMixer, CanvasTexture, CircleGeometry, DirectionalLight, Group, HemisphereLight, Mesh, MeshBasicMaterial, PerspectiveCamera, SRGBColorSpace, Scene, TextureLoader, Vector3, WebGLRenderer, type Material, type Object3D, type Texture } from "three";
 import { GLTFLoader, type GLTFParser } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { SIZES, type Shape } from "./frame.ts";
-import { moveOf, pick, poseAt, spotAt, timeline, type Told } from "./moves.ts";
+import { isThing, moveOf, pick, poseAt, spotAt, timeline, TURN, type Told } from "./moves.ts";
 
 export type How = { shape?: Shape; moves?: string[]; small?: boolean }; // small: only to be looked at, in half the size and half the pictures
 export type Figure = { file: File; told: Told[]; missing: string[]; all: string[] };
@@ -19,17 +19,16 @@ const fade = (pen: CanvasRenderingContext2D, g: CanvasGradient, [a, b]: string[]
 /** Throws in plain words. nth: the clip's number, it chooses the colour behind. */
 export async function drawn(f: File, nth: number, how: How, onPart: (part: number) => void, signal?: AbortSignal): Promise<Figure> {
   const gltf = await loader().parseAsync(await f.arrayBuffer(), "").catch(() => { throw new Error("This 3D file can't be read."); });
-  const have = gltf.animations.map((a) => moveOf(a.name, a.duration)), all = have.map((m) => m.name), { names, missing } = pick(have, how.moves);
-  if (!all.length) throw new Error("This 3D file has no moves. Only figures with moves can be used so far, like the heroes of Comet Kit.");
+  const own = gltf.animations.map((a) => moveOf(a.name, a.duration)), thing = isThing(own), have = thing ? [TURN] : own, all = have.map((m) => m.name), { names, missing } = pick(have, thing ? [] : how.moves);
   if (!names.length) throw new Error(`This figure has none of the moves asked for (${missing.join(", ")}). It has: ${all.join(", ")}.`);
-  const { parts, told, seconds } = timeline(have, names), [w, h] = SIZES[how.shape ?? "upright"].map((x) => (how.small ? x / 2 : x)), scene = new Scene(), turn = new Group(), figure = gltf.scene, fps = how.small ? 15 : 30, mixer = new AnimationMixer(figure), does = gltf.animations.map((a) => mixer.clipAction(a));
+  const { parts, told, seconds } = timeline(have, names), [w, h] = SIZES[how.shape ?? "upright"].map((x) => (how.small ? x / 2 : x)), scene = new Scene(), turn = new Group(), figure = gltf.scene, fps = how.small ? 15 : 30, mixer = new AnimationMixer(figure), does = (thing ? [] : gltf.animations).map((a) => mixer.clipAction(a));
   const pose = (t: number) => { const now = poseAt(have, parts, t); does.forEach((d, i) => { const p = now.find((x) => x.move === i); if (!p) { d.stop(); return; } d.play(); d.time = p.time; d.setEffectiveWeight(p.share); }); mixer.update(0); figure.updateMatrixWorld(true); };
   let renderer: WebGLRenderer;
   try { renderer = new WebGLRenderer({ antialias: !how.small, preserveDrawingBuffer: true }); } catch { throw new Error("This phone or browser can't draw 3D."); }
   const out = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target: new BufferTarget() });
   try {
     turn.add(figure); scene.add(turn);
-    const eye = new PerspectiveCamera(24, w / h), half = Math.tan((eye.fov * Math.PI) / 360), turned = (t: number) => { pose(t); turn.rotation.y = 0.15 + 0.5 * Math.sin(t * 0.7 + nth); turn.updateMatrixWorld(true); };
+    const eye = new PerspectiveCamera(24, w / h), half = Math.tan((eye.fov * Math.PI) / 360), turned = (t: number) => { pose(t); turn.rotation.y = thing ? 0.5 + (t / TURN.seconds) * Math.PI * 2 : 0.15 + 0.5 * Math.sin(t * 0.7 + nth); turn.updateMatrixWorld(true); };
     // Where the eye must stand for each move, so that the figure is large and no sword is cut off.
     const v = new Vector3(), spots = told.map(({ from, to }) => {
       const seen: [number, number, number][] = [];
@@ -46,7 +45,7 @@ export async function drawn(f: File, nth: number, how: How, onPart: (part: numbe
     sun.position.set(-2, 3.5, 3); back.position.set(2, 2, -3);
     scene.add(floor, sun, back, new HemisphereLight(0xf2f5ff, 0x9a8f86, 1.7));
     scene.background = painted(16, 512, (pen) => fade(pen, pen.createLinearGradient(0, 0, 0, 512), BACKS[nth % BACKS.length], 16, 512));
-    const aim = (t: number) => { const { far, middle } = spotAt(spots, t); eye.near = far / 50; eye.far = far * 5; eye.position.set(0, middle + far * 0.08, far); eye.lookAt(0, middle, 0); eye.updateProjectionMatrix(); };
+    const aim = (t: number) => { const { far, middle } = spotAt(spots, t); eye.near = far / 50; eye.far = far * 5; eye.position.set(0, middle + far * (thing ? 0.2 : 0.08), far); eye.lookAt(0, middle, 0); eye.updateProjectionMatrix(); };
     renderer.setPixelRatio(1); renderer.setSize(w, h, false);
     const film = new CanvasSource(renderer.domElement, { codec: "avc", quality: new Quality({ bitrate: BITS * ((w * h) / (1080 * 1920)) }), keyFrameInterval: 1 });
     out.addVideoTrack(film, { frameRate: fps });

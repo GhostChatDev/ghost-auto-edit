@@ -2,20 +2,23 @@ import { useEffect, useState } from "react";
 import { Box, ChevronLeft, Plus } from "lucide-react";
 import { Button } from "#src/components/Button.tsx";
 import { Sheet } from "#src/components/Sheet.tsx";
-import { MOST_MOVES, moveOf, movesIn, pick, type Move } from "#src/edit/moves.ts";
+import { isFigure, isThing, MOST_MOVES, moveOf, movesIn, pick, type Move } from "#src/edit/moves.ts";
 import { heroesHere, moveName, pictureOf, plays, readyFile, type Ready } from "./heroes.ts";
 
-// First who, then what they do. The usual moves are chosen already, so two taps are enough.
+// Everything Comet Kit makes. A hero: first who, then what they do; the usual moves are chosen already, so two taps are enough.
+// A thing turns once around. Pictures, videos and songs go the way they always go.
 type Who = { name: string; picture: string; moves: Move[]; file: () => Promise<File> };
-export function HeroSheet({ onAdd, onClose }: { onAdd: (file: () => Promise<File>, name: string, moves: string[]) => void; onClose: () => void }) {
+export function HeroSheet({ onAdd, onFiles, onClose }: { onFiles: (files: File[]) => void; onAdd: (file: () => Promise<File>, name: string, moves: string[]) => void; onClose: () => void }) {
   const [all, setAll] = useState<Ready[] | null>(null), [who, setWho] = useState<Who | null>(null), [does, setDoes] = useState<string[]>([]), [wrong, setWrong] = useState("");
   useEffect(() => { void heroesHere().then(setAll); }, []);
   const choose = (w: Who) => { setWrong(""); setWho(w); setDoes(pick(w.moves).names); };
-  const own = async (f: File) => {
-    const moves = movesIn(await f.arrayBuffer());
-    if (!moves) return setWrong(`${f.name} isn't a 3D hero. Comet Kit saves them as a .glb file.`);
-    if (!plays(moves).length) return setWrong("This 3D file has no moves. Heroes and people from Comet Kit have them.");
-    choose({ name: f.name.replace(/\.glb$/i, ""), picture: "", moves, file: async () => f });
+  const own = async (files: File[]) => {
+    const [f] = files;
+    if (files.length > 1 || !isFigure(f)) return onFiles(files);
+    const moves = movesIn(await f.arrayBuffer()), name = f.name.replace(/\.glb$/i, "");
+    if (!moves) return setWrong(`${f.name} can't be read. Save it in Comet Kit once more as a game model (GLB).`);
+    if (isThing(moves)) return onAdd(async () => f, name, []);
+    choose({ name, picture: "", moves, file: async () => f });
   };
   const turn = (m: string) => setDoes((d) => (d.includes(m) ? d.filter((x) => x !== m) : [...d, m]));
   return (
@@ -30,9 +33,9 @@ export function HeroSheet({ onAdd, onClose }: { onAdd: (file: () => Promise<File
       </div> : <div className="ae-setup">
         {all === null ? <p className="muted" role="status">Loading the heroes</p> : all.length ? <ul className="ae-heroes">{all.map((r) => <li key={r.id}><button type="button" onClick={() => choose({ name: r.name, picture: pictureOf(r), moves: r.moves.map(([n, s]) => moveOf(n, s)), file: () => readyFile(r) })}><img src={pictureOf(r)} alt="" loading="lazy" /><span>{r.name}</span></button></li>)}</ul> : null}
         <div className="ae-part"><span id="ae-own">Your own from Comet Kit</span>
-          <p className="muted" id="ae-own-how">In Comet Kit, save your hero as a game model (GLB). Then pick that file here. It stays on this device.</p>
+          <p className="muted" id="ae-own-how">Heroes and things as a game model (GLB), pictures and songs: save them in Comet Kit, then pick them here. They stay on this device.</p>
           {/* No list of kinds: a phone doesn't know .glb and would show the file greyed out. */}
-          <label className="btn btn-quiet ae-pick"><Box size={18} aria-hidden="true" /> Pick my hero file<input type="file" aria-describedby="ae-own-how" onChange={(e) => { const got = e.target.files?.[0]; e.target.value = ""; if (got) void own(got); }} /></label></div>
+          <label className="btn btn-quiet ae-pick"><Box size={18} aria-hidden="true" /> Pick my Comet Kit files<input type="file" multiple aria-describedby="ae-own-how" onChange={(e) => { const got = [...(e.target.files ?? [])]; e.target.value = ""; if (got.length) void own(got); }} /></label></div>
         {wrong ? <p className="ae-wrong" role="alert">{wrong}</p> : null}
       </div>}
     </Sheet>

@@ -10,7 +10,7 @@ import { clip, site } from "./edit-site.ts";
 test("what was kept on the device is checked before it is used", () => {
   for (const raw of [null, 7, "x", [], { last: 3, end: 5, quick: "yes" }]) assert.deepEqual(revive(raw), FRESH, JSON.stringify(raw));
   const kept = revive({ end: "ana-bakes.com", quick: true, last: { style: "travel", shape: "round", seconds: 30, words: "Old title", loud: 9 } });
-  assert.deepEqual(kept, { remember: true, end: "ana-bakes.com", quick: true, last: { style: "travel", seconds: 30 } });
+  assert.deepEqual(kept, { ...FRESH, remember: true, end: "ana-bakes.com", quick: true, last: { style: "travel", seconds: 30 } });
   assert.deepEqual(startOf(kept), { ...WANTS, style: "travel", seconds: 30, end: "ana-bakes.com" }); assert.deepEqual(startOf({ ...kept, remember: false }), { ...WANTS, end: "ana-bakes.com" });
 });
 test("the music quieter and louder, and nothing breaks", () => {
@@ -26,7 +26,7 @@ test("three steps, back, out and settings", { timeout: 200_000 }, async (t) => {
   await site(t, async (p, url) => {
     const btn = (name: string) => p.getByRole("button", { name, exact: true }), title = () => p.locator("h1").innerText(), START = "Your clips in. A film out.", pick = async () => { await p.locator("input[type=file]").setInputFiles(["sideways.mp4", "square.webm", "turned.jpg"].map(clip)); await p.getByText("3 clips ready").waitFor(); };
     await t.test("settings: words for every film and a quick picture", async () => {
-      await btn("Settings").click(); await p.getByLabel("Words at the end of every film").fill("ana-bakes.com"); await btn("Quick").click(); await btn("Done").click(); assert.equal(await p.getByRole("dialog").count(), 0);
+      await btn("Settings").click(); await p.getByLabel("Words at the end of every film").fill("ana-bakes.com"); await p.locator("summary", { hasText: /^Picture/ }).click(); await btn("Quick").click(); await btn("Done").click(); assert.equal(await p.getByRole("dialog").count(), 0);
     });
     await t.test("one step back each time, with the button and with the phone's own Back; out only after asking", async () => {
       await pick(); await btn("Choose style").click(); assert.equal(await p.getByLabel("Words at the end").inputValue(), "ana-bakes.com"); await p.getByRole("button", { name: /^Travel/ }).click();
@@ -48,7 +48,7 @@ test("three steps, back, out and settings", { timeout: 200_000 }, async (t) => {
       await p.reload(); await pick(); await p.getByText("Travel, square, up to 15 s").waitFor(); await btn("Choose style").click(); assert.equal(await p.getByLabel("Words at the end").inputValue(), "ana-bakes.com"); assert.equal(await p.getByLabel("Words at the start").inputValue(), "");
     });
     await t.test("on the start screen a setting counts at once; taking out the last clip is a fresh start", async () => {
-      await btn("Leave this film").click(); await btn("Leave").click(); await btn("Settings").click(); await p.getByRole("switch", { name: "Start with my last style" }).click(); await btn("Done").click(); await pick(); await p.getByText("Promo, upright, up to 15 s").waitFor();
+      await btn("Leave this film").click(); await btn("Leave").click(); await btn("Settings").click(); await p.locator("summary", { hasText: "How a new film starts" }).click(); await p.getByRole("switch", { name: "Start with my last style" }).click(); await btn("Done").click(); await pick(); await p.getByText("Promo, upright, up to 15 s").waitFor();
       await btn("Choose style").click(); await p.getByLabel("Say what you want").fill("Travel, wide"); await btn("Use this prompt").click(); await btn("Back to the clips").click();
       for (let n = 3; n; n--) await p.getByRole("button", { name: /^Take out/ }).first().click();
       await p.getByRole("heading", { name: START }).waitFor(); assert.equal(await p.evaluate(() => document.activeElement?.tagName), "H1"); await pick(); await p.getByText("Promo, upright, up to 15 s").waitFor(); await btn("Choose style").click(); assert.equal(await p.getByLabel("Say what you want").inputValue(), "");
@@ -62,15 +62,15 @@ test("three steps, back, out and settings", { timeout: 200_000 }, async (t) => {
 // Films in two browsers would only wait for each other, so this is one run through a film's life.
 test("nothing of a film is lost without a word", { timeout: 280_000 }, async (t) => {
   await site(t, async (p) => {
-    const btn = (name: string) => p.getByRole("button", { name, exact: true }), title = () => p.locator("h1").innerText(), sheet = p.getByRole("dialog"), ready = async () => { await p.getByRole("heading", { name: "Your film is ready" }).waitFor({ timeout: 110_000 }); };
-    await btn("Settings").click(); await btn("Quick").click(); await btn("Done").click(); await p.locator("input[type=file]").setInputFiles(["sideways.mp4", "square.webm", "turned.jpg"].map(clip)); await p.getByText("3 clips ready").waitFor(); await btn("Choose style").click(); await btn("Square").click(); await btn("Make my film").click(); await ready();
+    const btn = (name: string) => p.getByRole("button", { name, exact: true }), title = () => p.locator("h1").innerText(), sheet = p.getByRole("dialog"), picture = () => p.locator("summary", { hasText: /^Picture/ }).click(), ready = async () => { await p.getByRole("heading", { name: "Your film is ready" }).waitFor({ timeout: 110_000 }); };
+    await btn("Settings").click(); await picture(); await btn("Quick").click(); await btn("Done").click(); await p.locator("input[type=file]").setInputFiles(["sideways.mp4", "square.webm", "turned.jpg"].map(clip)); await p.getByText("3 clips ready").waitFor(); await btn("Choose style").click(); await btn("Square").click(); await btn("Make my film").click(); await ready();
     await t.test("new choices wait in Style while the film is looked at, and the prompt box tells the truth", async () => {
       await btn("Back to the style").click(); await p.getByLabel("Say what you want").fill("Travel, wide"); await btn("Use this prompt").click(); await btn("Film").click(); await p.getByText("Your new choices wait in Style").waitFor(); assert.equal(await p.locator(".ae-bar").getByText("Your changes").count(), 0);
       await btn("Back to the style").click(); await p.getByText("Travel, wide, up to 15 s").waitFor(); assert.equal(await p.getByLabel("Say what you want").inputValue(), "Travel, wide"); await btn("Film").click();
     });
     await t.test("words typed in the settings become a change, and the finer picture is offered", async () => {
-      await btn("Settings").click(); await p.getByLabel("Words at the end of every film").fill("ana-bakes.com"); await btn("Best").click(); await btn("Done").click(); await btn("Make the changes").waitFor(); await btn("Make it again in Best").waitFor(); await btn("Forget them").click(); await btn("Save").waitFor();
-      await btn("Settings").click(); await btn("Quick").click(); await btn("Done").click(); assert.equal(await p.getByRole("button", { name: /Make it again/ }).count(), 0);
+      await btn("Settings").click(); await p.getByLabel("Words at the end of every film").fill("ana-bakes.com"); await picture(); await btn("Best").click(); await btn("Done").click(); await btn("Make the changes").waitFor(); await btn("Make it again in Best").waitFor(); await btn("Forget them").click(); await btn("Save").waitFor();
+      await btn("Settings").click(); await picture(); await btn("Quick").click(); await btn("Done").click(); assert.equal(await p.getByRole("button", { name: /Make it again/ }).count(), 0);
     });
     await t.test("leaving while another version is made still offers the one that is there; the sheet keeps the focus", async () => {
       await btn("Another version").click(); await btn("Leave this film").click(); await sheet.getByText("The film being made stops. Save your film first").waitFor(); await sheet.getByRole("button", { name: "Save" }).waitFor();

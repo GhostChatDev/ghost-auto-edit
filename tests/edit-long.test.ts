@@ -39,7 +39,7 @@ test("much more talking than fits: one part, another version the next, each from
 test("a clip of 20 minutes in the app", { timeout: 280_000 }, async (t) => {
   await site(t, async (p) => {
     const btn = (name: string) => p.getByRole("button", { name, exact: true }), ready = () => p.getByRole("heading", { name: "Your film is ready" }).waitFor({ timeout: 100_000 });
-    await btn("Settings").click(); await btn("Quick").click(); await btn("Done").click(); await p.locator("input[type=file]").setInputFiles(clip("long.mp4")); await p.getByText("1 clip ready").waitFor();
+    await btn("Settings").click(); await p.locator("summary", { hasText: /^Picture/ }).click(); await btn("Quick").click(); await btn("Done").click(); await p.locator("input[type=file]").setInputFiles(clip("long.mp4")); await p.getByText("1 clip ready").waitFor();
     await t.test("its shots come from many places, and the film is right", async () => {
       await btn("Make my film").click(); await ready(); assert.match((await p.locator(".ae-result dl").textContent())!, /15\.0 s.*All passed/); await btn("Shots").click();
       const from = (await p.locator(".ae-shot span").allTextContents()).flatMap((x) => { const m = /from (\d+):(\d+)/.exec(x); return m ? [+m[1] * 60 + +m[2]] : []; }); assert.ok(from.length > 3, String(from)); assert.ok(Math.max(...from) - Math.min(...from) > 400, String(from)); assert.ok(from.every((x) => !dark(x + 0.5)), String(from));

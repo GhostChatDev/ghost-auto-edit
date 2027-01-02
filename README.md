@@ -18,17 +18,41 @@ Photos and videos in, a finished film out. It runs on the phone or computer itse
 - **Your own song:** pick one, or one that Comet Kit made. The app finds its beat and its best part, and cuts to it. Without one it writes the music itself.
 - **Long clips:** up to 20 minutes each. Only the pictures it needs are opened, so a file of 2 GB is no trouble. Of a long talk the film takes one part, and another version the next.
 - **Three steps:** Clips, Style, Film. Back goes one step back, also the phone's own Back; the X leaves, and asks first when something would be lost.
-- **Settings that stay:** words at the end of every film, a quick 720p picture for slower phones, and a new film that starts with the last style.
+- **Comet Kit:** eleven 3D heroes are ready to tap, each with its moves (walk, strike, kick, win). Your own heroes, things, pictures and songs from Comet Kit go in the same way; a thing without moves turns once around.
+- **Share:** straight to the apps on your phone, with the words for the post copied. Or save the film, or give it back to Ghost Media.
+- **Ghost Media:** opened from there, the app takes clips from your library and puts the finished film back in it.
+- **Old kinds of video** (AVI, WMV and such) are turned into one that opens, by ffmpeg on the device: the first minute of each.
+- **On to a computer:** the film as a HyperFrames project in one .zip, for Ghost Code or by hand.
+- **Settings that stay:** see the list below.
 - **Sound made of math:** the music, the effects on the cuts and the voice-over (a woman's, a man's or a robot's). No recordings, no service. The voice reads English.
 - **Moving cards:** a name, a price, a quote, points, a number, a countdown, a chart or a few words. Each comes in with its shot and goes again.
 - **Six looks for the words** (neon, paper cut, blueprint, keynote, magazine, sports), changes between the shots (wipe, circle, zoom, whip, glow and more) and confetti.
 - **Captions** of the voice-over or of what people say in the clips, to correct by hand.
 
+## Settings
+For every film, behind the wheel at the top:
+
+| Setting | What it does |
+|---|---|
+| Words at the end | Your shop, name or page, in every film |
+| Name in the corner, logo, which corner | Small, through the whole film |
+| Best or Quick | 1080p, or 720p for slower phones |
+| 24, 30 or 60 pictures a second | Like cinema, normal, or the smoothest |
+| Start with my last style | A new film starts like the one before |
+| Captions on from the start | What is said stands on the picture |
+| Tell me when it's done | Three soft notes and a short shake |
+| Name of the saved file | `auto-edit` until you change it |
+| Words for every post | Hashtags or a link, waiting in Share |
+| Dark or light | The app's own screen |
+| Forget my settings | Everything as it was at first |
+
+For one film, in the step Style: what kind of film, the sentence, shape, length, look, music or your own song, the clips' sound, voice-over, words at the start and the end, captions, steady, clean sound, speed.
+
 ## Is there AI in it?
 The editing is sums (`src/edit/`). Two things use small AI models that live on the device and send nothing: captions of speech in the clips, and faces that should stay in the crop. Without the models the app edits all the same.
 
 ## Try it
-Node 22.12 or newer. The second command fetches the small models (64 MB) and can be left out.
+Node 22.12 or newer. The second and third fetch the small models (64 MB) and ffmpeg (35 MB). Both can be left out: then the app doesn't hear words, or open old kinds of video.
 
 ```bash
 npm install
@@ -39,13 +63,17 @@ npm run models
 ```
 
 ```bash
+npm run ffmpeg
+```
+
+```bash
 npm run dev
 ```
 
 On a phone the page must come from an `https` address: phones allow video making only there.
 
 ## For an AI that works for you
-`studio/` is the same editor as a command and as an MCP server, for Ghost Code or any other AI that may use your computer. `npm run studio` builds it into `dist/studio`. How to use it: [studio/SKILL.md](studio/SKILL.md). It can also write a film as a HyperFrames project, to go on with it there. 3D heroes of [Comet Kit](https://github.com/GhostChatDev/Comet-Kit) (`.glb` files with moves) can be given to it like any video. Its handbook holds 23 short guides on editing, motion and titles, and a list of 452 ready HyperFrames parts; what came from where: [CREDITS.md](CREDITS.md).
+`studio/` is the same editor as a command and as an MCP server, for Ghost Code or any other AI that may use your computer. `npm run studio` builds it into `dist/studio`. How to use it: [studio/SKILL.md](studio/SKILL.md). It can also write a film as a HyperFrames project, to go on with it there. 3D heroes and things of [Comet Kit](https://github.com/GhostChatDev/Comet-Kit) (`.glb` files) can be given to it like any video. Its handbook holds 23 short guides on editing, motion and titles, and a list of 452 ready HyperFrames parts; what came from where: [CREDITS.md](CREDITS.md).
 
 ```json
 { "mcpServers": { "ghost-auto-edit": { "command": "node", "args": ["/path/to/dist/studio/mcp.mjs"], "env": { "AUTO_EDIT_FOLDER": "/path/where/films/go" } } } }
@@ -68,9 +96,12 @@ On a phone the page must come from an `https` address: phones allow video making
 | `src/edit/song.ts`, `sfx.ts`, `mix.ts`, `track.ts`, `music/` | Music, effects and the mix |
 | `src/voice/` | The voice made of math |
 | `src/ai/`, `scripts/models.ts` | Captions and faces on the device |
-| `src/app/` | The screens |
+| `src/app/` | The screens. `ghost-media.ts` is the link to Ghost Media |
+| `src/edit/figure.ts`, `moves.ts`, `public/heroes/` | 3D figures become clips; the ready heroes (`npm run heroes` makes them anew from Comet Kit) |
+| `src/rescue/`, `scripts/ffmpeg.ts` | Old kinds of video, by ffmpeg |
+| `src/edit/hyperframes.ts`, `zip.ts` | The film as a project |
 | `studio/` | The command, the MCP server, the HyperFrames project and the handbook (`npm run handbook` fetches it anew) |
-| `page/` | The same app as one page in one file (`npm run page`), without the small models |
+| `page/` | The same app as one page in one file (`npm run page`), without the small models and heroes; with `HOST=claude` they lie beside it |
 | `tests/edit-*`, `ai-*`, `voice-*` | The checks. Some make real films in a browser |
 
 Built on [Ghost App Kit](KIT.md); its guides still hold.

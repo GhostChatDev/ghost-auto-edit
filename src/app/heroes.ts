@@ -11,7 +11,7 @@ export const pictureOf = (r: Ready) => at(`${r.id}.webp`);
 let known: Promise<Ready[]> | undefined;
 // None where the app was put up without them: then only the person's own.
 export const heroesHere = (): Promise<Ready[]> => (known ??= (async () => {
-  if (!/^https?:/.test(document.baseURI)) return [];
+  if (/^file:/.test(document.baseURI)) return [];
   try { const r = await fetch(at("list.json")), all: unknown = r.ok ? await r.json().catch(() => null) : null; return Array.isArray(all) ? (all as Ready[]) : []; } catch { known = undefined; return []; } // no connection: asked again next time
 })());
 export async function readyFile(r: Ready): Promise<File> {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Box, Clapperboard, Download, Film as FilmIcon, Plus, Shuffle, Square, SlidersHorizontal, Undo2, WandSparkles, X } from "lucide-react";
+import { Box, Clapperboard, Download, Film as FilmIcon, Images, Plus, Share2, Square, SlidersHorizontal, Undo2, WandSparkles, X } from "lucide-react";
 // Straight from their files: the parts' index would also bring the account service, which this app has no use for.
 import { Button } from "#src/components/Button.tsx";
 import { Meter } from "#src/components/parts.tsx";
@@ -10,6 +10,7 @@ import { AUTO } from "#src/edit/auto.ts";
 import type { Step } from "#src/edit/make.ts";
 import { mixed, type Wants } from "#src/edit/wants.ts";
 import { isBad, open, type Bad, type Clip } from "#src/edit/open.ts";
+import { isFigure } from "#src/edit/moves.ts";
 import { openSong } from "#src/edit/open-song.ts";
 import type { Tune } from "#src/edit/own-song.ts";
 import { PROMPTS } from "#src/edit/prompts.ts";
@@ -17,13 +18,15 @@ import { saveFilm } from "#src/edit/save.ts";
 import { STYLES } from "#src/edit/styles.ts";
 import { Ask } from "./Ask.tsx";
 import { examples } from "./examples.ts";
+import { useGhostMedia } from "./ghost-media.ts";
 import { hearsHere } from "./helpers.ts";
 import { FilmStep, type Tab } from "./FilmStep.tsx";
 import { openHero } from "./heroes.ts";
 import { HeroSheet } from "./HeroSheet.tsx";
 import { Settings } from "./Settings.tsx";
-import { startOf, useSettings, worth, type Kept } from "./settings.ts";
+import { fileName, FRESH, startOf, useSettings, worth, type Kept } from "./settings.ts";
 import { Setup } from "./Setup.tsx";
+import { ShareSheet } from "./ShareSheet.tsx";
 import { Strip } from "./Strip.tsx";
 import { Top, type Step as Place } from "./Top.tsx";
 import { useBack, useStay } from "./useBack.ts";
@@ -34,6 +37,7 @@ import "./app.css";
 // Three steps: pick the clips, choose the style or leave it, get the film. Everything happens on the device.
 // From every step there is a way back, and a way out to the start.
 const NAME = "Ghost Auto Edit";
+const isSong = (f: File) => f.type.startsWith("audio/") || /\.(mp3|wav|m4a|ogg|opus|flac|aac)$/i.test(f.name);
 const MOST = 20;
 const SHAPE = { upright: "upright", square: "square", wide: "wide" } as const;
 const SAYS: Record<Step | "draw", string> = { draw: "Drawing your 3D heroes for this shape", look: "Looking for the best moments", music: "Writing the music", film: "Cutting your film", check: "Playing it back to check" };
@@ -42,11 +46,11 @@ const plainly = (k: keyof Wants, v: unknown) => JSON.stringify(v, (key, x) => (k
 const withoutPrompt = (now: Wants, p: Prompted): Wants => (p ? { ...now, ...Object.fromEntries((Object.keys(p.did) as (keyof Wants)[]).filter((k) => plainly(k, now[k]) === plainly(k, p.did[k])).map((k) => [k, p.was[k]])) } : now);
 
 export default function AutoEdit() {
-  const [clips, setClips] = useState<Clip[]>([]), [bad, setBad] = useState<Bad[]>([]), [opening, setOpening] = useState(0), [drawing, setDrawing] = useState(""), [saving, setSaving] = useState(false), [hears, setHears] = useState(false);
+  const [clips, setClips] = useState<Clip[]>([]), [how, setHow] = useState<"Drawing" | "Converting">("Drawing"), [bad, setBad] = useState<Bad[]>([]), [opening, setOpening] = useState(0), [drawing, setDrawing] = useState(""), [saving, setSaving] = useState(false), [hears, setHears] = useState(false);
   const [text, setText] = useState(""), [read, setRead] = useState<Asked | null>(null), [fix, setFix] = useState(""), [fixed, setFixed] = useState<Asked | null>(null), [tab, setTab] = useState<Tab>("say");
-  const keep = useSettings(), kept = keep.value, [place, setPlace] = useState<"clips" | "style">("clips"), [sheet, setSheet] = useState<"settings" | "leave" | "hero" | null>(null), [saved, setSaved] = useState<string[]>([]);
+  const keep = useSettings(), kept = keep.value, [place, setPlace] = useState<"clips" | "style">("clips"), [sheet, setSheet] = useState<"settings" | "leave" | "hero" | "share" | null>(null), [saved, setSaved] = useState<string[]>([]);
   const [tunes, setTunes] = useState<Tune[]>([]), [tuning, setTuning] = useState({ on: false, wrong: "" });
-  const f = useFilm(clips, () => startOf(kept), kept.quick, tunes), { at, wants } = f, done = f.done;
+  const f = useFilm(clips, () => startOf(kept), kept, tunes), { at, wants } = f, done = f.done;
   const busy = useRef(false), round = useRef(0), pen = useRef<AbortController | null>(null), next = useRef(1), used = useRef(""), set = useRef<Prompted>(null), head = useRef<HTMLHeadingElement>(null);
   const { say, toast } = useToast();
   useEffect(() => { void hearsHere().then(setHears); }, []);
@@ -67,9 +71,19 @@ export default function AutoEdit() {
     const room = Math.max(0, MOST - clips.length), some = files.slice(0, room);
     if (files.length > room) say(`${MOST} is the most for one film. The rest stayed out.`);
     setBad([]); f.setWrong("");
+    let many = clips.filter((x) => x.hero).length;
     for (const [n, file] of some.entries()) {
       setOpening(some.length - n);
-      const c = await open(file, next.current++);
+      const id = next.current++;
+      if (isSong(file)) { const why = await song(file); if (mine !== round.current) return; if (why) setBad((b) => [...b, { id, name: file.name, why }]); else say(`${file.name} is the song of your film now.`); continue; }
+      let c: Clip | Bad;
+      if (isFigure(file)) { const p = (pen.current = new AbortController()), nth = ++many; setDrawing(file.name); try { c = await openHero({ file, moves: [], shape: wants.shape, nth }, id, { signal: p.signal, onPart: (x) => { if (mine === round.current) setDrawing(`${file.name}, ${Math.round(x * 100)}%`); } }); } catch (e) { if (mine !== round.current) return; c = { id, name: file.name, why: (e as Error).message }; } finally { if (mine === round.current) setDrawing(""); } }
+      else c = await open(file, id);
+      // A kind of video this phone can't open goes through ffmpeg, where the app brings it along.
+      if (isBad(c) && c.odd) {
+        const { canRescue, rescue } = await import("#src/rescue/rescue.ts");
+        if (await canRescue()) { const p = (pen.current = new AbortController()); setDrawing(file.name); setHow("Converting"); try { const got = await rescue(file, { signal: p.signal, onPart: (x) => { if (mine === round.current) setDrawing(`${file.name}, ${Math.round(x * 100)}%`); } }), now = await open(got, id); if (!isBad(now)) { c = now; if (now.seconds > 59) say(`Of ${file.name} the first minute is here. More would take this phone too long.`); } } catch { if (mine !== round.current) return; } finally { if (mine === round.current) { setDrawing(""); setHow("Drawing"); } } }
+      }
       if (mine !== round.current) { if (!isBad(c)) c.close(); return; } // the person left meanwhile
       if (isBad(c)) setBad((b) => [...b, c]); else setClips((cs) => [...cs, c]);
     }
@@ -87,13 +101,16 @@ export default function AutoEdit() {
       if (isBad(got)) setBad([got]); else setClips((cs) => [...cs, got]);
     } catch (e) { if (mine === round.current) setBad([{ id, name, why: (e as Error).message }]); } finally { if (mine === round.current) { busy.current = false; setOpening(0); setDrawing(""); } }
   };
-  const song = async (file: File) => {
+  // What was picked in Ghost Media comes in beside what is there. While a film is made or looked at, it waits for the clips.
+  const media = useGhostMedia((files) => { if (working || opening) return say("Wait until this is done, then pick them again."); if (done) go("clips"); setSheet(null); void add(files); });
+  // Gives back what went wrong, or nothing.
+  const song = async (file: File): Promise<string | undefined> => {
     const mine = round.current;
     setTuning({ on: true, wrong: "" });
     const t = await openSong(file);
     if (mine !== round.current) return;
     setTuning({ on: false, wrong: "why" in t ? t.why : "" });
-    if ("why" in t) return;
+    if ("why" in t) return t.why;
     setTunes((all) => [...all.filter((x) => x.id !== t.id), t]); f.set({ tune: t.id, song: 0, ...(wants.sound === "clips" ? { sound: "both" } : {}) });
   };
   // The songs of films that can still be gone back to stay; the others give their memory back.
@@ -126,7 +143,7 @@ export default function AutoEdit() {
   };
   const save = async ({ film, url }: Done) => {
     setSaving(true);
-    const r = await saveFilm(film.blob, `auto-edit-${film.wants.seed}.mp4`);
+    const r = await saveFilm(film.blob, fileName(kept, film.wants.seed));
     setSaving(false);
     if (r === "saved") setSaved((s) => [...s, url]);
     if (r !== "closed") say(r === "saved" ? "Your film is on its way to this device." : "This page isn't allowed to save files. Open the app in Safari or Chrome.");
@@ -170,14 +187,14 @@ export default function AutoEdit() {
           <canvas ref={f.canvas} className={`ae-film is-${shape}`} hidden={!working || early} aria-hidden="true" />
           {early ? <div className={`ae-film is-${shape} ae-wall`} aria-hidden="true">{clips.slice(0, 9).map((c) => <img key={c.id} src={c.thumb} alt="" />)}</div> : null}
           {done ? <video key={done.url} className={`ae-film is-${shape}`} src={done.url} controls playsInline loop autoPlay /> : null}
-          {at.kind === "pick" ? (empty ? <Strip /> : <ul className="ae-grid">{clips.map((c, n) => <li key={c.id}><img src={c.thumb} alt={`${c.kind}: ${c.name}`} /><span className="ae-long">{n + 1}{c.kind === "video" ? `, ${Math.max(1, Math.round(c.seconds))} s` : ""}</span><button type="button" aria-label={`Take out ${c.name}`} onClick={() => drop(c)}><X size={18} aria-hidden="true" /></button></li>)}{!opening && clips.length < MOST && place === "clips" ? <><li>{picker("Add more", false)}</li><li><button type="button" className="ae-add ae-add-hero" onClick={() => setSheet("hero")}><Box size={24} aria-hidden="true" /> 3D hero</button></li></> : null}{opening ? <li className="ae-opening"><span>{drawing ? <>Drawing {drawing}</> : <>Opening {opening}</>}</span></li> : null}</ul>) : null}
+          {at.kind === "pick" ? (empty ? <Strip /> : <ul className="ae-grid">{clips.map((c, n) => <li key={c.id}><img src={c.thumb} alt={`${c.kind}: ${c.name}`} /><span className="ae-long">{n + 1}{c.kind === "video" ? `, ${Math.max(1, Math.round(c.seconds))} s` : ""}</span><button type="button" aria-label={`Take out ${c.name}`} onClick={() => drop(c)}><X size={18} aria-hidden="true" /></button></li>)}{!opening && clips.length < MOST && place === "clips" ? <><li>{picker("Add more", false)}</li><li><button type="button" className="ae-add ae-add-hero" onClick={() => setSheet("hero")}><Box size={24} aria-hidden="true" /> 3D hero</button></li>{media.on ? <li><button type="button" className="ae-add ae-add-hero" onClick={media.library}><Images size={24} aria-hidden="true" /> Ghost Media</button></li> : null}</> : null}{opening ? <li className="ae-opening"><span>{drawing ? <>{how} {drawing}</> : <>Opening {opening}</>}</span></li> : null}</ul>) : null}
         </section>
 
         <section className="ae-side">
           {at.kind === "pick" && empty ? <>
             <h1 ref={head} tabIndex={-1}>Your clips in. A film out.</h1>
             <p>Pick about five photos and videos, up to 20 minutes each. The app finds the best moments, cuts them on the beat and adds music.</p>
-            <div className="do">{picker("Pick photos and videos", true)}<Button onClick={() => setSheet("hero")}><Box size={18} aria-hidden="true" /> Add a 3D hero</Button><Button kind="ghost" onClick={() => void add(examples)}>Try with examples</Button></div>
+            <div className="do">{picker("Pick photos and videos", true)}<Button onClick={() => setSheet("hero")}><Box size={18} aria-hidden="true" /> Add a 3D hero</Button>{media.on ? <Button onClick={media.library}><Images size={18} aria-hidden="true" /> From Ghost Media</Button> : null}<Button kind="ghost" onClick={() => void add(examples)}>Try with examples</Button></div>
             <p className="muted">They stay on this device. Nothing is uploaded.</p>
           </> : null}
           {at.kind === "pick" && !empty && place === "clips" ? <>
@@ -206,7 +223,7 @@ export default function AutoEdit() {
             <p className="muted">Keep this page open until it's done.</p>
             <div className="do"><Button onClick={f.stop}><Square size={16} aria-hidden="true" /> Stop</Button></div>
           </> : null}
-          {done && f.plan ? <FilmStep f={f} done={done} clips={clips} head={head} hears={hears} quick={kept.quick} fix={fix} setFix={setFix} fixed={fixed} setFixed={setFixed} mend={mend} say={say} tab={tab} setTab={setTab} onNew={out} /> : null}
+          {done && f.plan ? <FilmStep f={f} done={done} clips={clips} head={head} hears={hears} kept={kept} fix={fix} setFix={setFix} fixed={fixed} setFixed={setFixed} mend={mend} say={say} tab={tab} setTab={setTab} onNew={out} /> : null}
           {empty ? wont : null}
           {f.wrong && empty ? <p className="ae-wrong" role="alert">{f.wrong}</p> : null}
         </section>
@@ -215,9 +232,10 @@ export default function AutoEdit() {
         {f.held ? <Button disabled={tuning.on} onClick={() => go("film")}><Undo2 size={18} aria-hidden="true" /> Back to my film</Button> : place === "clips" ? <Button disabled={opening > 0} onClick={() => setPlace("style")}><SlidersHorizontal size={18} aria-hidden="true" /> Choose style</Button> : null}
         <Button kind="primary" disabled={!clips.length || opening > 0 || tuning.on} onClick={first}><Clapperboard size={18} aria-hidden="true" /> Make my film</Button></div></div> : null}
       {done ? <div className="ae-bar" role="region" aria-label="What to do next">{f.changed && f.fits ? <><p>Your changes are not in the film yet.</p><div><Button onClick={f.forget}>Forget them</Button><Button kind="primary" onClick={() => void f.again(wants)}><Clapperboard size={18} aria-hidden="true" /> Make the changes</Button></div></>
-        : <div>{f.fits ? <Button onClick={() => void f.again({ ...wants, seed: wants.seed + 1 })}><Shuffle size={18} aria-hidden="true" /> Another version</Button> : null}<Button kind="primary" disabled={saving} onClick={() => void save(done)}><Download size={18} aria-hidden="true" /> {saving ? "Saving" : "Save"}</Button></div>}</div> : null}
-      {sheet === "settings" ? <Settings kept={kept} set={keepThis} saved={keep.saved} onClose={closeSheet} /> : null}
-      {sheet === "hero" ? <HeroSheet onAdd={(file, name, moves) => void hero(file, name, moves)} onClose={closeSheet} /> : null}
+        : <div><Button onClick={() => setSheet("share")}><Share2 size={18} aria-hidden="true" /> Share</Button><Button kind="primary" disabled={saving} onClick={() => void save(done)}><Download size={18} aria-hidden="true" /> {saving ? "Saving" : "Save"}</Button></div>}</div> : null}
+      {sheet === "settings" ? <Settings kept={kept} set={keepThis} hears={hears} saved={keep.saved} onForget={() => keepThis(FRESH)} onClose={closeSheet} /> : null}
+      {sheet === "share" && done ? <ShareSheet done={done} clips={clips} tunes={tunes} whole={f.fits} kept={kept} media={media.on ? media.keep : null} name={fileName(kept, done.film.wants.seed)} onSaved={() => setSaved((s) => [...s, done.url])} onSave={() => void save(done)} onClose={closeSheet} /> : null}
+      {sheet === "hero" ? <HeroSheet onFiles={(files) => { setSheet(null); void add(files); }} onAdd={(file, name, moves) => void hero(file, name, moves)} onClose={closeSheet} /> : null}
       {sheet === "leave" ? <Sheet title="Leave this film?" onClose={closeSheet} actions={<><Button onClick={closeSheet}>Stay here</Button>{unsaved.length ? <Button disabled={saving} onClick={() => void save(unsaved[0])}><Download size={18} aria-hidden="true" /> Save</Button> : null}<Button kind="danger" onClick={leave}>Leave</Button></>}>
         <p>{working ? "The film being made stops. " : ""}{!shown ? "The clips you picked go from the app." : !unsaved.length ? "Your film is saved." : unsaved[0] === shown ? "Save your film first if you want to keep it." : "Your film is saved, but the one before it isn't."}{f.changed || f.held?.draft || f.held?.lines ? " Your last changes are not in it yet." : ""} Your own photos and videos stay as they are.</p>
       </Sheet> : null}

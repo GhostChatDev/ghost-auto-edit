@@ -9,7 +9,7 @@ import { make, study, type Film } from "#src/edit/make.ts";
 import { score } from "#src/edit/measure.ts";
 import { openSong } from "#src/edit/open-song.ts";
 import type { Sound, Tune } from "#src/edit/own-song.ts";
-import { mono, isBad, open, pictures, still, type Clip } from "#src/edit/open.ts";
+import { mono, isBad, open, pictures, still, type Bad, type Clip } from "#src/edit/open.ts";
 import type { Plan } from "#src/edit/plan.ts";
 import { cardsOf, clipSound, track } from "#src/edit/track.ts";
 import type { Wants } from "#src/edit/wants.ts";
@@ -51,7 +51,7 @@ const edit = {
     for (const [n, f] of files.entries()) {
       const own = isFigure(f) ? await drawn(f, n, how, (p) => tell(`drawing the 3D figure of clip ${n + 1}, ${Math.round(p * 100)}%`)).catch((e: Error) => ({ id: n + 1, name: f.name, why: e.message })) : null;
       if (own && "file" in own) made.set(n + 1, own.file);
-      const c = own && "why" in own ? own : await open(own?.file ?? f, clips.length + 1), moves = own && "told" in own ? { moves: own.told.map((m) => ({ name: m.name, from: round(m.from), to: round(m.to) })), missing: own.missing, all: own.all } : {};
+      const c: Clip | Bad = own && "why" in own ? own : await open(own?.file ?? f, clips.length + 1), moves = own && "told" in own ? { moves: own.told.map((m) => ({ name: m.name, from: round(m.from), to: round(m.to) })), missing: own.missing, all: own.all } : {};
       if (isBad(c)) out.push({ clip: n + 1, name: f.name, bad: c.why }); else { clips.push(c); tell(`opened ${n + 1} of ${files.length}`); out.push({ clip: n + 1, name: f.name, kind: c.kind, seconds: round(c.seconds), width: c.width, height: c.height, sound: Boolean(c.heard), ...moves }); }
     }
     return out;

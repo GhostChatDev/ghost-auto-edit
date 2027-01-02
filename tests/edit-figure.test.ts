@@ -16,12 +16,12 @@ const shots = [{ clip: 1, from: 0.2, seconds: 1 }, { clip: 1, from: 2.5, seconds
 before(() => { dir = mkdtempSync(join(tmpdir(), "auto-edit-")); home = join(dir, "studio"); execFileSync(process.execPath, ["--experimental-strip-types", "--no-warnings", join(ROOT, "scripts/studio.ts"), "--to", home], { cwd: ROOT, stdio: "pipe" }); });
 after(() => rmSync(dir, { recursive: true, force: true }));
 
-test("looking says which moves a hero has and when; a wrong name and a file without moves are said in words", { timeout: 200_000 }, async () => {
+test("looking says which moves a hero has and when; a wrong name and an empty file are said in words", { timeout: 200_000 }, async () => {
   const still = join(dir, "still.glb"), json = Buffer.from(JSON.stringify({ asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: [] }] }).padEnd(80)), head = Buffer.alloc(20);
   head.write("glTF"); [2, 20 + json.length, json.length, 0x4e4f534a].forEach((n, i) => head.writeUInt32LE(n, 4 + i * 4)); writeFileSync(still, Buffer.concat([head, json])); writeFileSync(join(dir, "bad.glb"), "no model");
   const [seen, wrong, none, bad] = await Promise.all([studio("look_at_clips", { files: [HERO], moves: ["walk", "fly"] }), studio("look_at_clips", { files: [HERO], moves: ["fly"], sheet: "b.jpg" }), studio("look_at_clips", { files: [still], sheet: "c.jpg" }), studio("look_at_clips", { files: [join(dir, "bad.glb")], sheet: "d.jpg" })]);
   assert.ok(seen.ok, seen.text); assert.match(seen.text, /Moves in this clip: walk 0-2\.4 s/); assert.match(seen.text, /All it has: .*dance/); assert.match(seen.text, /doesn't have the move fly/);
-  assert.equal(wrong.ok, false); assert.match(wrong.text, /none of the moves.*fly.*It has: .*walk/); assert.match(none.text, /no moves/); assert.match(bad.text, /can't be read/);
+  assert.equal(wrong.ok, false); assert.match(wrong.text, /none of the moves.*fly.*It has: .*walk/); assert.match(none.text, /nothing to see/); assert.match(bad.text, /can't be read/);
 });
 
 test("a hero is filmed move by move, changed in another shape, and goes to HyperFrames as a clip", { timeout: 300_000 }, async () => {

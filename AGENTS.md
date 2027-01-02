@@ -4,12 +4,14 @@
 - `measure.ts`, `plan.ts`, `frame.ts`, `song.ts`, `result.ts` are sums without a browser. New rules for how to cut go there, with a test.
 - `open.ts`, `make.ts`, `save.ts` touch the phone. Close every picture (`close()`) as soon as it is drawn: a phone has little memory.
 - A film is drawn from its picture number alone: no clock, no chance. Same clips and seed, same film.
+- `src/app/ghost-media.ts` talks only to Ghost Chat's own addresses, and only when the app stands in a frame there. Its messages are written down there and in ghost-chat; change both.
+- `src/rescue/` runs ffmpeg in a worker of its own. ffmpeg is GPL: it stays a separate file with its licence beside it.
 - No request to any address, no account, no tracking. `tests/edit-browser.test.ts` fails if the page asks for anything.
 - `auto.ts` the whole edit from what is said: what goes, strong words, zooms, title, cards. Only words that were said are shown.
 - `two.ts` two clips in one picture (side by side, corner, green screen), `screen.ts` finds and takes out a green or blue screen: sums without a browser; `second.ts` draws them.
 - `speed.ts` how time runs in a shot, `steady.ts` takes out the shaking, `clean.ts` the noise behind a voice: sums without a browser.
 - `ask.ts` reads a sentence with fixed rules: what it doesn't know it gives back, it never guesses. A new ready prompt goes into `prompts.ts`; a test reads every one of them.
-- `src/voice/` the voice made of math, `src/ai/` the small models (`npm run models`), `studio/` the same editor for an AI (`npm run studio`); there `studio/page/figure.ts` turns a 3D figure with moves (GLB) into a clip, its sums are in `src/edit/moves.ts`. `studio/film3d.mjs` (the plan, the page, HyperFrames) and `studio/page/scene3d.ts` (places, camera, people) make 3D films and stories; `src/voice/feel.ts` holds the feelings of the voice: without a feeling every voice must stay the very same wave. After a change in the editor the packed copy in ghost-chat is old: `scripts/pack-auto-edit.sh` there makes it anew.
+- `src/voice/` the voice made of math, `src/ai/` the small models (`npm run models`), `studio/` the same editor for an AI (`npm run studio`); `src/edit/figure.ts` turns a 3D figure (GLB) into a clip, in the app and the studio; its sums are in `src/edit/moves.ts`, and a thing without moves turns once around. `studio/film3d.mjs` (the plan, the page, HyperFrames) and `studio/page/scene3d.ts` (places, camera, people) make 3D films and stories; `src/voice/feel.ts` holds the feelings of the voice: without a feeling every voice must stay the very same wave. After a change in the editor the packed copy in ghost-chat is old: `scripts/pack-auto-edit.sh` there makes it anew.
 - `src/edit/music/` is a copy from GhostChatDev/ghost-coding-math-skills (`lib/`). Change it there first.
 - After a change, make a film and LOOK at it. A test can't see whether a film is good.
 
