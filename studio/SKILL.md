@@ -73,6 +73,41 @@ You are the director: you write the story, plan every shot and give the exact pl
 - To change a film, change the plan: it stands in the `.film.json` under `scene`. `folder` keeps the HyperFrames project.
 - The first time HyperFrames is fetched from npm (about 130 MB). Its usage numbers are switched off.
 
+## A post with a hook and a payoff
+
+Make every upright film for Reels, Shorts or TikTok this way, also when the person only says "trailer". Not for children's stories.
+
+1. **Hook, 0 to 2 s.** Begin in the middle of the biggest moment and stop it just before it is decided. 3 to 7 words that make people ask what happens:
+   "One swing left". No name, no logo, no hello. Say the same words, or leave the voice out.
+2. **Raise it, 2 to 7 s.** Who wants what, and why it looks lost. Somebody bigger, a blow that lands on the hero. Something new every 1 to 2 s.
+3. **The turn, one short shot.** The face, close. Then he goes.
+4. **Payoff, in the last third.** Exactly what the first second promised: the same moment goes on and the blow lands. Only now the name.
+5. **End within 2 to 4 s:** one thing to do. The last shot has the place, person and camera of the first, so that it runs on.
+
+Only a hook the film keeps. No false "wait for it", no invented numbers.
+
+One hero is not enough for a fight: make a second one. This plan is 13 s long:
+
+```json
+{"people":["knight.glb","samurai.glb"],"place":"valley","shape":"upright","letters":"strong","music":"song.wav","sounds":[{"file":"sword.wav","at":5.9},{"file":"sword.wav","at":9.8}],"out":"post.mp4","preview":true,"shots":[
+ {"who":[{"person":1,"move":"strike"},{"person":2,"move":"idle","size":1.55}],"facing":"each other","seconds":1.6,"freeze":0.5,"camera":"low","words":"One swing left","say":[{"text":"One swing left.","voice":"him","feeling":"scared"}]},
+ {"who":[{"person":1,"move":"walk"}],"seconds":1.5,"camera":"side","words":"10 seconds earlier"},
+ {"who":[{"person":2,"move":"walk","size":1.55}],"seconds":1.6,"camera":"low","words":"Nobody beats him"},
+ {"who":[{"person":2,"move":"strike","size":1.55},{"person":1,"move":"hurt","from":0.6}],"facing":"each other","seconds":1.5,"hits":[0.6],"camera":"front"},
+ {"who":[{"person":1,"move":"idle"}],"seconds":1.1,"camera":"close"},
+ {"who":[{"person":1,"move":"run"}],"seconds":1.3,"camera":"front"},
+ {"who":[{"person":1,"move":"strike"},{"person":2,"move":"hurt","from":0.6,"falls":0.65,"size":1.55}],"facing":"each other","seconds":1.9,"hits":[0.6],"camera":"low"},
+ {"who":[{"person":1,"move":"win"}],"seconds":2.6,"camera":"low","words":"The Red Knight","button":"Play now","say":[{"text":"Meet the red knight.","voice":"him","feeling":"excited"}]}]}
+```
+
+- `freeze` stops everybody while the camera goes on; `falls` sends somebody down for good (without it a beaten foe just stands up again); `size` 1.5 makes a giant; `skip` begins inside a move; camera `side` shows a cape or a walk past, `behind` the way ahead.
+  A hero looks into the camera by himself: don't turn him away, people stay for a face.
+- The answer ends with **As a post:** and says what is weak in the plan. Mend it until it says "hook and payoff are there", then judge by the picture yourself:
+  it counts shots, it can't tell whether the idea is good.
+- With real clips (`make_film`): the result or the best second of the best clip is shot 1, `Hook "..."` the words on it, the way there in the middle,
+  the whole result near the end, `Payoff "..."` the last words. Two openings of one film are cheap: make both and let the person choose.
+- More ways in and worked plans: `handbook {"read":"short-video-people-finish"}`.
+
 ## 3D heroes as clips (`make_film`)
 
 Give the `.glb` of a hero or person with moves in `files`, like a video. It is drawn in the film's shape on a plain colour, move after move, without sound.

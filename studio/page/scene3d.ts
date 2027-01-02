@@ -4,10 +4,10 @@
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
-type Who = { person: number; move: string; from: number };
-type Shot = { at: number; seconds: number; who: Who[]; camera: string; facing: string; hits: number[]; words: boolean; button: string; place: string; lines: { at: number; seconds: number; words: { at: number; to: number; text: string }[] }[] };
+type Who = { person: number; move: string; from: number; skip?: number; size?: number; falls?: number };
+type Shot = { at: number; seconds: number; who: Who[]; camera: string; facing: string; hits: number[]; words: boolean; button: string; freeze?: number; place: string; lines: { at: number; seconds: number; words: { at: number; to: number; text: string }[] }[] };
 type Plan = { width: number; height: number; people: string[]; shots: Shot[] };
-type Person = { box: T.Group; acts: Record<string, { act: T.AnimationAction; long: number; round: boolean }>; mixer: T.AnimationMixer; meshes: T.Mesh[]; tall: number };
+type Person = { box: T.Group; acts: Record<string, { act: T.AnimationAction; long: number; round: boolean }>; mixer: T.AnimationMixer; meshes: T.Mesh[]; tall: number; head: number };
 type Spot = { x: number; z: number; turn: number };
 
 const plan = (window as unknown as { PLAN: Plan }).PLAN, { width: W, height: H } = plan;
@@ -80,8 +80,10 @@ function build() {
     s.add(sun, rim, new T.HemisphereLight(/snow|meadow/.test(here.name) ? 0xffffff : 0xffc9a0, look.under, 1.5));
   }
   const g = new T.PlaneGeometry(120, 120, 60, 60).rotateX(-Math.PI / 2), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) { const d = Math.hypot(p.getX(i), p.getZ(i)); p.setY(i, d < 7 || here.name === "city" ? -0.01 : (rnd(i) - 0.35) * Math.min(2.2, (d - 7) * 0.14)); }
-  const land = g.toNonIndexed(); land.computeVertexNormals(); world.add(mesh(land, flat(look.land)), mesh(new T.CircleGeometry(5.6, 11).rotateX(-Math.PI / 2), flat(look.floor)));
+  for (let i = 0; i < p.count; i++) { const d = p.getZ(i) > 0 ? Math.abs(p.getX(i)) : Math.hypot(p.getX(i), p.getZ(i)); p.setY(i, d < 7 || here.name === "city" ? -0.01 : (rnd(i) - 0.35) * Math.min(2.2, (d - 7) * 0.14)); }
+  const land = g.toNonIndexed(), ground = new T.Shape(); land.computeVertexNormals();
+  ground.moveTo(5.6, 0); for (let i = 1; i <= 6; i++) ground.lineTo(Math.cos((i / 6) * Math.PI) * 5.6, Math.sin((i / 6) * Math.PI) * 5.6); ground.lineTo(-5.6, -45); ground.lineTo(5.6, -45); // toward the camera it goes on, so its edge never comes into the picture
+  world.add(mesh(land, flat(look.land)), mesh(new T.ShapeGeometry(ground).rotateX(-Math.PI / 2), flat(look.floor)));
   const round = (i: number, from: number, wide: number) => { const a = rnd(i) * Math.PI * 2, d = from + rnd(i + 100) * wide; return [Math.sin(a) * d, Math.cos(a) * d] as const; };
   if (/meadow|night/.test(here.name)) gentle(round);
   else if (here.name === "city") for (let i = 0; i < 54; i++) { const a = (i / 54) * Math.PI * 6, d = 15 + Math.floor(i / 18) * 8 + rnd(i) * 2; house(i, Math.sin(a) * d, Math.cos(a) * d); }
@@ -100,12 +102,15 @@ async function load(file: string): Promise<Person> {
   g.scene.traverse((o) => { const m = o as T.Mesh; if (m.isMesh) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; meshes.push(m); } });
   for (const c of g.animations) { const name = c.name.replace(/[-_]?loop$/i, "").toLowerCase(), act = mixer.clipAction(c); act.play(); act.setEffectiveWeight(0); acts[name] = { act, long: c.duration, round: /loop$/i.test(c.name) || /^(idle|walk|run|jog|sprint|stroll|sneak|calm|dance|talk|fly|swim)/.test(name) }; }
   box.add(g.scene);
-  const p = { box, acts, mixer, meshes, tall: 1 }; pose(p, { move: "idle", from: 0, person: 0 }, 0.1);
-  const all = new T.Box3().setFromObject(box, true), head = all.max.y - all.min.y; p.tall = head; return p;
+  const p = { box, acts, mixer, meshes, tall: 1, head: 0 }; pose(p, { move: "idle", from: 0, person: 0 }, 0.1);
+  // Some stand beside their own middle (the clay heroes half a metre before it): the hips come over the spot they are put on, or two of them would stand in each other.
+  let hips: T.Object3D | undefined; box.updateMatrixWorld(true); box.traverse((o) => { if (!hips && /^(mixamorig:?)?(hips?|pelvis)(?![a-z])/i.test(o.name)) hips = o; });
+  const mid = hips ? hips.getWorldPosition(new T.Vector3()) : new T.Box3().setFromObject(box, true).getCenter(new T.Vector3()); g.scene.position.x -= mid.x; g.scene.position.z -= mid.z;
+  const all = new T.Box3().setFromObject(box, true), head = all.max.y - all.min.y; p.tall = head; let neck = 0; box.traverse((o) => { if (!neck && /^head(?![a-z])/i.test(o.name)) neck = o.getWorldPosition(new T.Vector3()).y; }); p.head = neck > head / 2 ? all.max.y - neck : 0; return p;
 }
 // The move from its second on; it stands before, and after a move that plays once.
 function pose(p: Person, w: Who, u: number) {
-  const a = p.acts[w.move] ?? Object.values(p.acts)[0], rest = p.acts.idle ?? a, s = u - w.from, on = a === rest ? 1 : (w.from ? soft(s / 0.16 + 1) : 1) * (a.round ? 1 : 1 - soft((s - a.long + 0.02) / 0.3));
+  const a = p.acts[w.move] ?? Object.values(p.acts)[0], rest = p.acts.idle ?? a, s = u - w.from + (w.skip ?? 0), on = a === rest ? 1 : (w.from ? soft(s / 0.16 + 1) : 1) * (a.round ? 1 : 1 - soft((s - a.long + 0.02) / 0.3));
   for (const x of Object.values(p.acts)) { const share = x === a ? on : x === rest ? 1 - on : 0, t = x === a ? s : u; x.act.setEffectiveWeight(share); if (share) x.act.time = x.round ? ((t % x.long) + x.long) % x.long : Math.min(x.long - 0.001, Math.max(0, t)); }
   p.mixer.update(0);
 }
@@ -114,32 +119,39 @@ const moving = (w: Who) => /^(walk|run|jog|sprint|stroll|sneak)/.test(w.move) &&
 function spots(s: Shot, u: number): Spot[] {
   const n = s.who.length, duel = s.facing === "each other" && n === 2, k = u / s.seconds;
   return s.who.map((w, i) => {
-    if (duel) { const side = i ? 1 : -1, near = 0.5, hurt = s.hits.reduce((d, h, j) => d + (u > h && (j + 1) % 2 === i ? out((u - h) / 0.3) * 0.24 : 0), 0); return { x: side * ((moving(w) ? mix(1.7, near + 0.1, out(k)) : near) + hurt), z: 0, turn: -side * Math.PI / 2 }; }
+    if (duel) { const side = i ? 1 : -1, near = 0.44 * (w.size ?? 1), hurt = s.hits.reduce((d, h, j) => d + (u > h && (j + 1) % 2 === i ? out((u - h) / 0.3) * 0.24 : 0), 0); return { x: side * ((moving(w) ? mix(1.7, near + 0.1, out(k)) : near) + hurt), z: 0, turn: -side * Math.PI / 2 }; }
     return { x: (i - (n - 1) / 2) * 1.15, z: (moving(w) ? (/^(run|sprint)/.test(w.move) ? 2.6 : 1.15) * (u - s.seconds / 2) : 0) - (i % 2) * 0.1, turn: n > 1 ? -(i - (n - 1) / 2) * 0.35 : s.camera === "close" ? 0.2 : 0 };
   });
 }
-function place(s: Shot, u: number) { const at = spots(s, u); people.forEach((p) => (p.box.visible = false)); s.who.forEach((w, i) => { const p = people[w.person - 1]; p.box.visible = true; if (p.box.parent !== stage) stage.add(p.box); p.box.position.set(at[i].x, 0, at[i].z); p.box.rotation.y = at[i].turn; p.box.scale.setScalar(unit); pose(p, w, u); }); return at.reduce((z, a) => z + a.z / at.length, 0); }
+// Whoever falls goes over backward, lands, gives once and stays down.
+const down = (x: number) => (x <= 0 ? 0 : x < 0.5 ? (x / 0.5) ** 2 : 1 - 0.07 * Math.max(0, Math.sin(((x - 0.5) / 0.22) * Math.PI)) * (x < 0.72 ? 1 : 0));
+function place(s: Shot, now: number, falling = true) { const u = Math.min(now, s.freeze ?? now), at = spots(s, u); people.forEach((p) => (p.box.visible = false)); s.who.forEach((w, i) => { const p = people[w.person - 1]; p.box.visible = true; if (p.box.parent !== stage) stage.add(p.box); const fall = falling && w.falls !== undefined ? down(u - w.falls) : 0; p.box.position.set(at[i].x, fall * 0.22 * unit * (w.size ?? 1), at[i].z); p.box.rotation.set(-fall * 1.5, at[i].turn, 0, "YXZ"); p.box.scale.setScalar(unit * (w.size ?? 1)); pose(p, w, u); }); return at.reduce((z, a) => z + a.z / at.length, 0); }
 
 // How much room a shot needs, measured on the people in their moves, so that no sword is cut off.
-const rooms = new Map<Shot, { side: number; high: number; deep: number }>();
+const rooms = new Map<Shot, { side: number; high: number; deep: number; mid: number }>();
 function room(s: Shot) {
-  const v = new T.Vector3(), r = { side: 0, high: 0, deep: 0 };
+  const v = new T.Vector3(), r = { side: 0, high: 0, deep: 0, mid: 0 }, x = [9, -9];
   enter(s.place);
-  for (let n = 0; n < 12; n++) { const z = place(s, (s.seconds * n) / 11.01); for (const w of s.who) { const p = people[w.person - 1]; p.box.updateMatrixWorld(true); for (const m of p.meshes) for (let i = 0, c = m.geometry.attributes.position.count; i < c; i += Math.max(1, Math.floor(c / 300))) { m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld); r.side = Math.max(r.side, Math.abs(v.x)); r.high = Math.max(r.high, v.y); r.deep = Math.max(r.deep, Math.abs(v.z - z)); } } }
-  return r;
+  for (let n = 0; n < 12; n++) { const z = place(s, (s.seconds * n) / 11.01, false); for (const w of s.who) { const p = people[w.person - 1]; p.box.updateMatrixWorld(true); for (const m of p.meshes) for (let i = 0, c = m.geometry.attributes.position.count; i < c; i += Math.max(1, Math.floor(c / 300))) { m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld); x[0] = Math.min(x[0], v.x); x[1] = Math.max(x[1], v.x); r.high = Math.max(r.high, v.y); r.deep = Math.max(r.deep, Math.abs(v.z - z)); } } }
+  if (s.who.length > 1) r.mid = (x[0] + x[1]) / 2; r.side = Math.max(x[1] - r.mid, r.mid - x[0]); return r; // several people: the middle between them; one: itself, whatever it holds
 }
 function camera(s: Shot, u: number, z: number, shake: number, t: number) {
-  const r = rooms.get(s)!, k = soft(u / s.seconds), half = Math.tan((eye.fov * Math.PI) / 360), close = s.camera === "close", tall = close ? 0.62 : r.high, share = s.button || (s.words && s.lines.length) ? 0.52 : s.words ? 0.56 : close ? 0.8 : 0.72;
-  const [turn, up, far] = ({ front: [mix(-0.12, 0.08, k), 0.75, mix(1.16, 1, k)], back: [mix(0.14, -0.04, k), 0.85, mix(1, 1.18, k)], round: [mix(-0.55, 0.5, k), mix(0.6, 1.2, k), 1.08], low: [mix(0.3, 0.1, k), 0.32, mix(1.12, 1, k)], close: [mix(0.3, 0.12, k), 1.5, mix(1.1, 1, k)] } as Record<string, number[]>)[s.camera];
-  const wide = close ? 0.3 : Math.hypot(r.side * Math.cos(turn), r.deep * Math.sin(turn)), d = (Math.max(tall / (2 * half * share), wide / (half * eye.aspect * 0.9)) + (close ? 0.15 : r.deep * Math.abs(Math.cos(turn)))) * far, seen = 2 * half * d, aim = close ? people[s.who[0].person - 1].tall * unit - 0.27 : seen * (s.button || s.lines.length ? 0.35 : s.words ? 0.43 : Math.max(0.36, (r.high / seen) * 0.5));
-  eye.position.set(Math.sin(turn) * d + Math.sin(t * 95) * shake, up + Math.cos(t * 81) * shake, z + Math.cos(turn) * d); eye.lookAt(0, aim, z); eye.updateProjectionMatrix();
+  const r = rooms.get(s)!, k = soft(u / s.seconds), half = Math.tan((eye.fov * Math.PI) / 360), close = s.camera === "close", first = s.who[0], who = people[first.person - 1], big = unit * (first.size ?? 1), face = Math.max(0.62, who.head * big * 1.45), tall = close ? face : r.high, up9 = H > W, low = s.button || s.lines.length > 0, share = close ? 0.8 : low && (s.words || up9) ? (up9 ? 0.42 : 0.52) : s.words ? 0.56 : 0.72;
+  const [turn, up, far] = ({ front: [mix(-0.12, 0.08, k), 0.75, mix(1.16, 1, k)], back: [mix(0.14, -0.04, k), 0.85, mix(1, 1.18, k)], round: [mix(-0.55, 0.5, k), mix(0.6, 1.2, k), 1.08], low: [mix(0.3, 0.1, k), 0.32, mix(1.12, 1, k)], close: [mix(0.3, 0.12, k), 1.5, mix(1.1, 1, k)], side: [mix(-1.4, -1.15, k), 0.8, mix(1.1, 1, k)], behind: [mix(-2.9, -2.6, k), 1.15, mix(1, 1.12, k)] } as Record<string, number[]>)[s.camera];
+  const wide = close ? face * 0.48 : Math.hypot(r.side * Math.cos(turn), r.deep * Math.sin(turn));
+  let d = (Math.max(tall / (2 * half * share), wide / (half * eye.aspect * 0.9)) + (close ? 0.15 : r.deep * Math.abs(Math.cos(turn)))) * far;
+  const seen = 2 * half * d, aim = close ? who.tall * big - face * 0.44 : seen * (low ? (up9 ? 0.21 : 0.35) : s.words ? (up9 ? 0.37 : 0.43) : Math.max(0.36, (r.high / seen) * 0.5));
+  // When somebody of several falls, the camera steps back and goes along, so that whoever lies there is seen.
+  const felled = s.who.length > 1 ? s.who.findIndex((w) => w.falls !== undefined) : -1, go = felled < 0 ? 0 : soft((u - s.who[felled].falls!) / 0.8), big2 = felled < 0 ? 0 : unit * people[s.who[felled].person - 1].tall * (s.who[felled].size ?? 1), mid = r.mid + go * Math.sign(spots(s, 0)[felled]?.x ?? 0) * (s.facing === "each other" ? big2 * 0.17 : 0);
+  d *= 1 + go * 0.22;
+  eye.position.set(mid + Math.sin(turn) * d + Math.sin(t * 95) * shake, up + Math.cos(t * 81) * shake, z + Math.cos(turn) * d); eye.lookAt(mid, aim, z); eye.updateProjectionMatrix();
 }
 // The words come up from behind their line and leave upward, the button springs in from below, a blow flashes.
 const all = (q: string) => [...document.querySelectorAll<HTMLElement>(q)], spring = (x: number) => 1 + 2.5 * (part(x) - 1) ** 3 + 1.5 * (part(x) - 1) ** 2;
 function write(s: Shot, u: number, since: number) {
   const i = plan.shots.indexOf(s), last = i === plan.shots.length - 1 || s.seconds <= 1.2;
   all(`#w${i} b`).forEach((b, k) => { const away = last ? 0 : part((u - s.seconds + 0.34 - k * 0.04) / 0.25) ** 3; b.style.transform = `translateY(${(1 - out((u - 0.06 - k * 0.1) / 0.45)) * 115 - away * 115}%)`; });
-  all(`#b${i} p`).forEach((b) => (b.style.transform = `translateY(${(1 - spring((u - Math.min(0.5, s.seconds / 3)) / 0.5)) * 300}%)`));
+  all(`#b${i} p`).forEach((b) => (b.style.transform = `translateY(${(1 - spring((u - Math.min(0.5, s.seconds / 3)) / 0.5)) * 500}%)`));
   // What is said stands below, a few words at a time; the word that is spoken is lit.
   plan.shots.forEach((_, n) => all(`#c${n} p`).forEach((e) => { const from = Number(e.dataset.from), on = n === i && u >= from && u < Number(e.dataset.to); e.style.display = on ? "block" : "none"; if (on) { e.style.transform = `scale(${0.9 + 0.1 * spring((u - from) / 0.25)})`; e.querySelectorAll<HTMLElement>("b").forEach((b) => b.classList.toggle("on", u >= Number(b.dataset.at) && u < Number(b.dataset.to))); } }));
   document.getElementById("flash")!.style.opacity = String(since < 0.18 ? 0.6 * (1 - since / 0.18) ** 2 : 0);
@@ -152,7 +164,7 @@ function draw(t: number) {
   const z = place(s, u), hit = s.hits.filter((h) => h <= u).at(-1), since = hit === undefined ? 9 : u - hit;
   write(s, u, since); camera(s, u, z, since < 0.6 ? Math.exp(-since * 9) * 0.09 : 0, t);
   sparks.visible = since < 0.7; if (sparks.parent !== stage) stage.add(sparks);
-  if (sparks.visible) { for (let i = 0; i < 46; i++) { const a = rnd(i) * 6.283, b = rnd(i + 60) * 3.1 - 1.2, d = (1.5 + rnd(i + 120) * 3.2) * since * (1 - since * 0.5), q = Math.max(0, 1 - since / 0.7) * (0.6 + rnd(i + 33)); sparks.setMatrixAt(i, m4.makeScale(q, q, q).setPosition(Math.cos(a) * Math.cos(b) * d, 1.3 + Math.sin(b) * d - 2.6 * since * since, z + Math.sin(a) * Math.cos(b) * d * 0.6 + 0.35)); } sparks.instanceMatrix.needsUpdate = true; }
+  if (sparks.visible) { for (let i = 0; i < 46; i++) { const mid = s.who.length > 1 ? s.who.reduce((x, w, k) => x + spots(s, u)[k].x / (w.size ?? 1), 0) / s.who.length + rooms.get(s)!.mid : 0, a = rnd(i) * 6.283, b = rnd(i + 60) * 3.1 - 1.2, d = (1.5 + rnd(i + 120) * 3.2) * since * (1 - since * 0.5), q = Math.max(0, 1 - since / 0.7) * (0.6 + rnd(i + 33)); sparks.setMatrixAt(i, m4.makeScale(q, q, q).setPosition(mid + Math.cos(a) * Math.cos(b) * d, 1.3 + Math.sin(b) * d - 2.6 * since * since, z + Math.sin(a) * Math.cos(b) * d * 0.6 + 0.35)); } sparks.instanceMatrix.needsUpdate = true; }
   const falls = here.name === "snow";
   for (let i = 0; i < 110; i++) { const v = 0.25 + rnd(i + 17) * 0.4, y = (rnd(i + 11) * 5 + (falls ? -t * 1.3 * v + 50 : t * v)) % 5, q = 0.5 + rnd(i + 5) * 0.9; specks.setMatrixAt(i, m4.makeRotationY(t * 2 + i).scale(way.set(q, q, q)).setPosition((rnd(i + 23) - 0.5) * 9 + Math.sin(t + i) * 0.2, y, z - 0.6 - rnd(i + 29) * 6)); }
   specks.instanceMatrix.needsUpdate = true;

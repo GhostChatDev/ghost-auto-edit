@@ -10,6 +10,7 @@ export const PROMPTS: { name: string; text: string }[] = [
   { name: "Edit it for me", text: "Edit it for me." },
   { name: "Hype edit", text: 'Music video, 15 seconds, faster, more colour. Title "Watch this".' },
   { name: "Speed edit", text: 'Music video for TikTok, 15 seconds, speed ramps, more colour. Steady clips. Title "Wait for it".' },
+  { name: "Hook and payoff", text: 'Promo video for Reels, 12 seconds, faster. Hook "Nobody believed this". Payoff "Now look at it". Zoom transitions. With sound effects.' },
   { name: "Old film look", text: 'Travel style, black and white, slow cuts, no effects. Title "Once upon a time".' },
   { name: "Price and points", text: 'Promo video for Reels, 15 seconds, sports look. Title "New bags". Points "Light, Strong, Dry inside". Price "$29" for "Travel bag". End with "Order now". Confetti.' },
   { name: "Happy customer", text: 'Product video, square, 15 seconds, magazine look. Quote "Best bread in town" by "Ben, a customer". Name "Ana Cruz, baker". Circle transitions. End with "See you tomorrow".' },
