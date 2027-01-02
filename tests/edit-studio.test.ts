@@ -72,7 +72,7 @@ test("the handbook: every guide in its list can be read, a part is found by word
 
 test("every sentence and shape the skill teaches is understood", async () => {
   const skill = readFileSync(join(HOME, "SKILL.md"), "utf8"), { ask, WANTS } = await import(pathToFileURL(join(HOME, "engine/brain.mjs")).href);
-  const said = skill.split("\n").filter((l) => /^`Use clip 3|^Cards, looks and/.test(l)).flatMap((l) => [...l.matchAll(/`([^`]+)`/g)].map((m) => m[1]));
+  const said = skill.split("\n").filter((l) => /^`Use clip 3|^Two clips in|^Cards, looks and/.test(l)).flatMap((l) => [...l.matchAll(/`([^`]+)`/g)].map((m) => m[1]));
   assert.ok(said.length >= 17);
   for (const s of said) { const a = ask(s); assert.deepEqual(a.unsure, [], s); assert.ok(a.did.length, s); }
   for (const [, shape] of skill.split("where is it shown.")[1].split("3. ")[0].matchAll(/`(\w+)`/g)) assert.ok(["upright", "square", "wide"].includes(shape), shape);
@@ -99,6 +99,22 @@ test("a film is made, one thing in it is changed exactly, and it goes to HyperFr
   assert.ok(hf.ok, hf.text);
   const page = readFileSync(join(project, "index.html"), "utf8");
   assert.match(page, /data-composition-id/); assert.match(page, /New cups|New<\/span>/); assert.ok(existsSync(join(project, "assets/sound.wav")));
+});
+
+test("two clips in one picture: behind a person, side by side, and one again", { timeout: 300_000 }, async () => {
+  const film = join(dir, "two.mp4"), green = join(ROOT, "tests/clips/green.mp4"), json = () => JSON.parse(readFileSync(film.replace(".mp4", ".film.json"), "utf8"));
+  const dot = (at: number, x: number, y: number) => [...execFileSync("ffmpeg", ["-v", "error", "-ss", String(at), "-i", film, "-frames:v", "1", "-vf", `crop=8:8:${x}:${y},scale=1:1`, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])], isGreen = ([r, g, b]: number[]) => g > 90 && g > 1.6 * Math.max(r, b);
+  assert.match((await studio("look_at_clips", { files: [green, CLIPS[2]] })).text, /clip 1:.*green or blue screen[^]*clip 2:(?!.*green or blue)/);
+  const made = await studio("make_film", { files: [green, CLIPS[1]], out: film, wants: { effects: false, shape: "upright" }, shots: [{ clip: 1, seconds: 1, two: { clip: 2, how: "behind" } }, { clip: 1, from: 1, seconds: 1, two: { clip: 2, how: "side" } }, { clip: 1, from: 1, seconds: 1 }] }); assert.ok(made.ok, made.text);
+  assert.ok(!isGreen(dot(0.6, 60, 60)), "the screen is gone"); assert.ok(isGreen(dot(1.6, 60, 60)) && isGreen(dot(2.6, 60, 60)), "and is there where nothing was asked");
+  const [r, g, b] = dot(0.6, 540, 1700); assert.ok(r > 1.5 * g && r > 1.5 * b, `the person's red tie: ${r} ${g} ${b}`);
+  assert.notDeepEqual(dot(1.6, 540, 1500), dot(2.6, 540, 1500), "the other clip is under it");
+  const one = await studio("change_film", { film, prompt: "Only one clip in shot 1. Clip 2 in the top left corner of shot 3." }); assert.ok(one.ok, one.text);
+  assert.deepEqual(json().plan.shots.map((s: { two?: { how: string; place?: string } }) => [s.two?.how, s.two?.place]), [[undefined, undefined], ["side", undefined], ["corner", "top left"]]); assert.ok(isGreen(dot(0.6, 60, 60)));
+  const no = await studio("change_film", { film, prompt: "Use clip 2 in shot 3. Clip 1 behind shot 3." }); assert.match(no.text, /no green or blue screen/);
+  const wrong = await studio("make_film", { files: [green], out: join(dir, "x.mp4"), wants: { pair: { how: "over", with: 2 } } }); assert.match(wrong.text, /one of: side, corner, behind/);
+  const whole = await studio("make_film", { files: [green, CLIPS[1]], out: join(dir, "w.mp4"), prompt: "Promo, square. Clip 2 behind me.", wants: { effects: false } }); assert.ok(whole.ok, whole.text);
+  assert.ok(JSON.parse(readFileSync(join(dir, "w.film.json"), "utf8")).plan.shots.every((s: { item: number; two: { item: number } }) => s.item === 1 && s.two.item === 2));
 });
 
 test("cards and a look go through a change; a film cut anew says what it did not do, and a sheet that isn't ours stays", { timeout: 300_000 }, async () => {

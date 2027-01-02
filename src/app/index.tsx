@@ -183,7 +183,7 @@ export default function AutoEdit() {
               {text.trim() && text !== used.current ? <div className="do"><Button onClick={() => use(text)}>Use this prompt</Button></div> : null}
             </Ask>
             <h2 className="ae-or">Or choose</h2>
-            <Setup wants={wants} set={f.set} hears={hears} song={{ name: tunes.find((t) => t.id === wants.tune)?.name ?? "", longer: Boolean(tunes.find((t) => t.id === wants.tune)?.longer), opening: tuning.on, wrong: tuning.wrong, pick: (x) => void song(x), drop: () => f.set({ tune: "" }) }} />
+            <Setup clips={clips.length} wants={wants} set={f.set} hears={hears} song={{ name: tunes.find((t) => t.id === wants.tune)?.name ?? "", longer: Boolean(tunes.find((t) => t.id === wants.tune)?.longer), opening: tuning.on, wrong: tuning.wrong, pick: (x) => void song(x), drop: () => f.set({ tune: "" }) }} />
           </> : null}
           {working ? <>
             <h1 ref={head} tabIndex={-1} aria-live="polite">{at.step === "music" && wants.captions ? "Writing the music and the captions" : SAYS[at.step]}</h1>

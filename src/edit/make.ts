@@ -5,15 +5,17 @@ import { hook, ours, ownCards, placed, punched, said2cards, single, tidy, whole 
 import { cardAt, moveCards, refit, type Card } from "./cards.ts";
 import { changeAll, exact, type Change, type Exact } from "./change.ts";
 import { confetti, drawCard } from "./draw-cards.ts";
-import { camera, crop, SIZES, type Shape } from "./frame.ts";
+import { camera, crop, SIZES, type Shape, type Box } from "./frame.ts";
 import { lookOf } from "./looks.ts";
 import type { Two } from "./mix.ts";
-import { backwards, listen, measure, paper, pictures, readWords, shake, type Clip, type HearWords } from "./open.ts";
+import { backwards, listen, measure, paper, pictures, readWords, shake, type Clip, type HearWords, type Pen } from "./open.ts";
 import { big, caption, fontsOf, grade, join } from "./paint.ts";
 import { people, type Finder } from "./people.ts";
 import { partFor, partUnder, type Sound, type Tune } from "./own-song.ts";
 import { beatsFor, inOrder, makePlan, partOf, type Item, type Plan, type Shot } from "./plan.ts";
 import { RATE } from "./song.ts";
+import { both, secondOf, spareOf, type Second } from "./second.ts";
+import { cast, headed, paired, rooms, type Cast } from "./two.ts";
 import { paced, whenIn } from "./speed.ts";
 import { furthest, held, steadied, type Move } from "./steady.ts";
 import { joinAt, LENGTHS, STYLES } from "./styles.ts";
@@ -111,9 +113,11 @@ export async function make(o: Wish): Promise<Film> {
   const notes: string[] = [], own = wants.tune && wants.sound !== "clips" ? o.tune : undefined, like = STYLES[wants.style].bpm, bpm = own && !o.plan ? partFor(own, wants.seconds, wants.song, { like }).bpm : undefined;
   const seconds = voice ? Math.max(wants.seconds, LENGTHS.find((l) => (bpm ? (beatsFor(l, bpm) * 60) / bpm : l) >= voice.seconds + VOICE_AT + 0.5) ?? 60) : wants.seconds;
   if (wants.say.trim() && o.speak && !voice) notes.push("The voice reads English letters and numbers only, so there is no voice-over.");
+  let pairs: Cast | null = null; // two clips in one picture: who is cut, and who comes along
+  const stay = (items: Item[]) => (pairs ? pairs.mine : items.filter((_, n) => !wants.out.includes(n + 1)));
   // The whole edit from what is said. Nobody speaks: then it is a film of the best moments, as always.
   const auto = async (items: Item[]): Promise<Plan | null> => {
-    const mine = items.filter((_, n) => !wants.out.includes(n + 1)), speaks = clips.filter((c) => mine.includes(c.item!) && c.item!.speech?.length);
+    const mine = stay(items), speaks = clips.filter((c) => mine.includes(c.item!) && c.item!.speech?.length);
     let more = false;
     for (const [n, c] of clips.entries()) if (o.heard?.[n] && c.heard) c.item!.words = single(o.heard[n]);
     if (o.hearWords || o.heard) for (const [n, c] of speaks.entries()) more = (await readWords(c, c.item!.words ? null : o.hearWords ?? null, signal, (p) => onStep("look", 0.5 + (0.5 * (n + p)) / speaks.length))) || more;
@@ -140,15 +144,17 @@ export async function make(o: Wish): Promise<Film> {
   let plan = await timed("look", async () => {
     await Promise.all([...new Set([look, lookOf("product", wants.look), lookOf("talk", wants.look)].flatMap(fontsOf))].map((f) => document.fonts.load(f, `A${wants.words}${wants.end}${JSON.stringify(wants.cards)}`).catch(() => [])));
     const items = await study(clips, { ...o, talk: wants.style === "talk" || wants.auto, onPart: (p) => onStep("look", wants.auto && o.hearWords ? p * 0.5 : p) });
+    if (!o.plan && !o.shots) { const c = cast(items, wants.pair, wants.out); if (typeof c === "string") { notes.push(c); wants = { ...wants, pair: null }; } else pairs = c; }
     if (wants.auto && !o.plan && !o.shots) return auto(items);
     if (o.shots && !o.plan) { const p = exact(o.shots, items, { bpm: bpm ?? like, seed: wants.seed }); if (typeof p === "string") throw new Trouble(p); return p; }
-    return o.plan ?? makePlan(items.filter((_, n) => !wants.out.includes(n + 1)), { style: wants.style, seconds, bpm, seed: wants.seed, inTurn: wants.inTurn, pace: wants.pace, least: voice && voice.seconds + VOICE_AT + 0.5 });
+    return o.plan ?? makePlan(stay(items), { style: wants.style, seconds, bpm, seed: wants.seed, inTurn: wants.inTurn, pace: wants.pace, least: voice && voice.seconds + VOICE_AT + 0.5 });
   });
   if (!plan) throw new Trouble(wants.out.length ? "There isn't enough to make a film without the clips that stay out. Say “use all my clips”, or add a few more." : "There isn't enough to make a film. Add a few more photos, or clips longer than one second.");
-  const talked = wants.style === "talk" && !o.plan && !o.shots ? partOf(clips.map((x) => x.item!).filter((_, n) => !wants.out.includes(n + 1)), seconds, wants.seed) : null;
+  const talked = wants.style === "talk" && !o.plan && !o.shots ? partOf(stay(clips.map((x) => x.item!)), seconds, wants.seed) : null;
   if (talked) notes.push(`There is much more talking than fits. This film starts at ${clock(talked.from)} of clip ${clips.findIndex((c) => c.id === talked.item) + 1}. Another version takes the next part.`);
   const items = clips.map((x) => x.item!), rims: Change[] = o.plan || o.shots ? [] : [...(wants.open ? [{ do: "open" as const, clip: wants.open }] : []), ...(wants.close ? [{ do: "close" as const, clip: wants.close }] : [])];
   if (!o.plan && !o.shots && wants.inTurn && wants.style !== "talk" && !inOrder(plan, items.map((i) => i.id))) notes.push("The clips couldn't all stay in your order: some are too short for it.");
+  if (pairs) plan = paired(plan, items, pairs, wants.pair!.clip);
   const all = changeAll(plan, items, [...rims, ...(o.asked ?? []).filter((c) => !rims.some((e) => e.do === c.do))], wants.seed);
   plan = all.plan; notes.push(...all.notes);
   // A card goes along with its shot. In a cut that is new, its number is meant in the new cut.
@@ -189,7 +195,7 @@ export async function make(o: Wish): Promise<Film> {
 
   const sound = await getFirstEncodableAudioCodec(["aac", "opus"], { numberOfChannels: 2, sampleRate: 48_000 });
   const target = new BufferTarget(), out = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target });
-  const before = Object.assign(document.createElement("canvas"), { width: w, height: h }), keep = before.getContext("2d", { alpha: false })!;
+  const spare = spareOf(w, h), before = Object.assign(document.createElement("canvas"), { width: w, height: h }), keep = before.getContext("2d", { alpha: false })!;
   await timed("film", async () => {
     Object.assign(canvas, { width: w, height: h });
     const pen = canvas.getContext("2d", { alpha: false })!;
@@ -202,23 +208,25 @@ export async function make(o: Wish): Promise<Film> {
     const playing = heard?.add(tune).then(() => heard.close());
     playing?.catch(() => {}); // seen below, once the pictures are done
     const until = titleFor(plan, wants);
-    const frame = async (shot: Shot, n: number, c: Clip, pw: number, ph: number, nth: number, draw: ((b: ReturnType<typeof crop>) => void) | null, calm?: { back: Move[]; most: Move } | null) => {
+    const frame = async (shot: Shot, n: number, c: Clip, pw: number, ph: number, nth: number, draw: ((b: ReturnType<typeof crop>, pen: Pen, w: number, h: number) => void) | null, beside: Second | null, calm?: { back: Move[]; most: Move } | null) => {
       const cam = camera(shot, n, plan.fps, c.kind === "photo", style.land), at = shot.start + n, t = at / plan.fps;
       if (draw) { // a picture the clip lacks: the one before stays on the canvas, words and all
         paper(pen, w, h);
-        const b = crop(pw, ph, w, h, cam.across, cam.down, cam.zoom), put = calm?.back[n];
-        if (!calm || !put) draw(b);
-        else {
+        const put = calm?.back[n], own = (pen: Pen, w: number, h: number) => {
+          const b = crop(pw, ph, w, h, cam.across, shot.two?.lift ? headed(cam.down) : cam.down, cam.zoom);
+          if (!calm || !put) return draw(b, pen, w, h);
           const k = held(b, pw, ph, put, calm.most), all = { x: k.x - k.rim, y: k.y - k.rim, w: k.w + 2 * k.rim, h: k.h + 2 * k.rim }; // a little more than the picture, turned about its middle
           pen.save(); pen.translate(w / 2, h / 2); pen.rotate(put.turn); pen.scale(all.w / k.w, all.h / k.h); pen.translate(-w / 2, -h / 2);
-          draw(all);
+          draw(all, pen, w, h);
           pen.restore();
-        }
+        };
+        let small: Box | undefined; // words keep clear of the picture in the corner
+        if (beside && shot.two) { const r = rooms(w, h, shot.two, beside.size, [c.width, c.height], shot.across, rows.length > 0); both(pen, r, shot.two, beside, (p) => own(p, r.own.w, r.own.h), c.item?.screen, spare.pen); small = shot.two.how === "corner" ? (shot.two.small ? r.own : r.other) : undefined; } else own(pen, w, h);
         grade(pen, w, h, wants.style, wants, lightOf(c, shot));
         if (n === shot.frames - 1) keep.drawImage(canvas, 0, 0);
         if (nth) join(pen, w, h, joinAt(plan, nth, wants.style, wants.join), before, n, plan.fps, shot.frames, nth % 2 === 1);
         const line = t < ends ? lineAt(rows, t) : undefined, title = wants.words.trim() && t < until, card = cardAt(cards, t);
-        if (title) big(pen, w, h, wants.words.trim(), wants.style, look, t, until - t, false, undefined, wants.auto);
+        if (title) big(pen, w, h, wants.words.trim(), wants.style, look, t, until - t, false, undefined, wants.auto, small);
         if (card) drawCard(pen, w, h, card.card, look, t - card.at, card.to - t, rows.length > 0, wants.auto);
         if (line && (!title || wants.auto)) caption(pen, w, h, line, wants.style, wants.look, t);
         const party = () => { if (wants.confetti && t >= endAt(plan)) confetti(pen, w, h, look, t - endAt(plan), wants.seed); };
@@ -229,32 +237,36 @@ export async function make(o: Wish): Promise<Film> {
       signal.throwIfAborted();
     };
     for (const [nth, shot] of plan.shots.entries()) {
-      const c = clips.find((x) => x.id === shot.item)!;
+      const c = clips.find((x) => x.id === shot.item)!, other = shot.two && clips.find((x) => x.id === shot.two!.item);
+      const beside = other ? await secondOf(other, shot.two!, shot.frames, plan.fps, w, h) : null;
+      try {
       if (c.load) {
         const p = await c.load(w, h, shot.across, shot.down), here = { ...shot, across: p.across, down: p.down };
-        try { for (let n = 0; n < shot.frames; n++) await frame(here, n, c, p.picture.width, p.picture.height, nth, (b) => pen.drawImage(p.picture, b.x, b.y, b.w, b.h, 0, 0, w, h)); } finally { p.close(); }
+        try { for (let n = 0; n < shot.frames; n++) { await beside?.next(); await frame(here, n, c, p.picture.width, p.picture.height, nth, (b, pen, w, h) => pen.drawImage(p.picture, b.x, b.y, b.w, b.h, 0, 0, w, h), beside); } } finally { p.close(); }
         continue;
       }
       let n = 0, seen = false;
       const long = shot.frames / plan.fps, at = Array.from({ length: shot.frames }, (_, i) => shot.from + whenIn(i / plan.fps, long, shot.speed)), turned = shot.speed === "back";
-      const back = (shot.steady ?? wants.steady) && shot.speed !== "still" && shot.frames > 5 ? steadied(await shake(c, turned ? [...at].reverse() : at, stop), plan.fps) : null, calm = back && { back: turned ? back.reverse() : back, most: furthest(back) };
+      const back = (shot.steady ?? wants.steady) && shot.two?.how !== "behind" && shot.speed !== "still" && shot.frames > 5 ? steadied(await shake(c, turned ? [...at].reverse() : at, stop), plan.fps) : null, calm = back && { back: turned ? back.reverse() : back, most: furthest(back) };
       for await (const p of turned ? backwards(c, at, Math.max(w, h) * 1.2) : pictures(c, at)) {
         try {
           if (p) seen = true;
           if (!seen) throw new Trouble(`“${c.name}” stopped playing in the middle. Take it out and try again.`);
-          await frame(shot, n++, c, p?.displayWidth ?? 1, p?.displayHeight ?? 1, nth, p && ((b) => p.draw(pen, b.x, b.y, b.w, b.h, 0, 0, w, h)), calm);
+          await beside?.next();
+          await frame(shot, n++, c, p?.displayWidth ?? 1, p?.displayHeight ?? 1, nth, p && ((b, pen, w, h) => p.draw(pen, b.x, b.y, b.w, b.h, 0, 0, w, h)), beside, calm);
         } finally { p?.close(); }
       }
+      } finally { await beside?.close(); }
     }
     film.close();
     await playing;
     await out.finalize();
-  }).catch(async (e) => { if (out.state !== "finalized") await out.cancel().catch(() => {}); throw e; }).finally(() => { before.width = before.height = 0; });
+  }).catch(async (e) => { if (out.state !== "finalized") await out.cancel().catch(() => {}); throw e; }).finally(() => { spare.close(); before.width = before.height = 0; });
 
   const blob = new Blob([target.buffer!], { type: "video/mp4" });
   const wrong = await timed("check", () => check(blob, plan, Boolean(sound), signal));
   signal.throwIfAborted();
-  return { blob, plan, wants, said, spoke: voice?.seconds, quiet, notes, width: w, height: h, sound, left: clips.length - new Set(plan.shots.map((s) => s.item)).size, took, wrong };
+  return { blob, plan, wants, said, spoke: voice?.seconds, quiet, notes, width: w, height: h, sound, left: clips.length - new Set(plan.shots.flatMap((s) => [s.item, ...(s.two ? [s.two.item] : [])])).size, took, wrong };
 }
 // How light a shot was filmed, from the looks nearest to it.
 const lightOf = (c: Clip, s: Shot) => c.item?.looks.reduce((a, b) => (Math.abs(b.at - s.from) < Math.abs(a.at - s.from) ? b : a))?.light ?? 0.5;

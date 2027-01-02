@@ -3,14 +3,15 @@
 import { apart, changed, score, type Look } from "./measure.ts";
 import type { Speed } from "./speed.ts";
 import { STYLES, type StyleId } from "./styles.ts";
+import type { Two } from "./two.ts";
 import type { Word } from "./words.ts";
 
 export type Span = [number, number];
 // speech: where in the clip somebody speaks (hear.ts), for the talking style.
-export type Item = { id: number; kind: "photo" | "video"; seconds: number; looks: Look[]; mark?: string; tiny?: number[]; speech?: Span[]; people?: number; levels?: number[]; flux?: number[]; words?: Word[] }; // levels: how loud each tick is, flux: how much its sound changes; words: what is said in it (auto.ts)
+export type Item = { id: number; kind: "photo" | "video"; seconds: number; looks: Look[]; mark?: string; tiny?: number[]; speech?: Span[]; people?: number; levels?: number[]; flux?: number[]; words?: Word[]; screen?: [number, number, number] }; // screen: the colour of the green or blue screen behind the person; levels: how loud each tick is, flux: how much its sound changes; words: what is said in it (auto.ts)
 export type Drift = "in" | "out" | "left" | "right";
 // speed: how time runs in it, its own sound rests then; steady: the shaking out of it, or not, whatever the film has. zoom: closer than the picture needs, for a talking clip. voice: another clip is heard while this one is seen.
-export type Shot = { item: number; from: number; start: number; frames: number; across: number; down: number; drift: Drift; zoom?: number; voice?: { item: number; from: number }; speed?: Speed; steady?: boolean; punch?: Span }; // punch: from and to when, in the shot, the picture comes closer
+export type Shot = { item: number; from: number; start: number; frames: number; across: number; down: number; drift: Drift; zoom?: number; voice?: { item: number; from: number }; speed?: Speed; steady?: boolean; punch?: Span; two?: Two }; // two: a second clip in the same picture; punch: from and to when, in the shot, the picture comes closer
 export type Plan = { fps: number; bpm: number; frames: number; seconds: number; shots: Shot[]; hand?: true }; // hand: single shots were changed by the person
 
 const LONG = [60, 30, 15, 7.5, 3.75]; // the lengths tried, longest first

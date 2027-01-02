@@ -4,6 +4,7 @@ import { barsOf, CARDS, numberIn, split, type Card, type CardKind } from "./card
 import type { Change } from "./change.ts";
 import { LOOKS, type LookId } from "./looks.ts";
 import type { Speed } from "./speed.ts";
+import type { How, Pair, Place } from "./two.ts";
 import { JOINS, STYLES, type Join, type StyleId } from "./styles.ts";
 import { AUTO } from "./auto.ts";
 import type { ForCards, Wants } from "./wants.ts";
@@ -117,6 +118,28 @@ export function ask(sentence: string): Asked {
   const paced = (speed: Speed | "normal", says: string, shot: string) => op({ do: "speed", shot: +shot, speed }, `Shot ${shot} ${says}`);
   for (const [id, re, says] of WAYS) on(`(?:make |play |put |show |set |use |add )?(?:(?:a |the )?(?:${re})(?: (?:effect|motion))? (?:in|on|for|to|of|at) ${SHOT} ${N}|${SHOT} ${N}:? (?:is |goes |plays |runs |to |in |into |with |at )*(?:a )?(?:${re}))`, (m) => paced(id, says, m[1] || m[2]));
   on(`slow (?:down )?${SHOT} ${N}(?: down)?`, (m) => paced("slow", "in slow motion", m[1])); on(`(?:make |play )?${SHOT} ${N} (?:much |a (?:bit|little) )?(slower|faster)`, (m) => paced(m[2] === "slower" ? "slow" : "fast", m[2] === "slower" ? "in slow motion" : "twice as fast", m[1])); on(`(?:speed|fast[- ]?forward) (?:up )?${SHOT} ${N}(?: up)?`, (m) => paced("fast", "twice as fast", m[1])); on(`(?:reverse|rewind) ${SHOT} ${N}`, (m) => paced("back", "backwards", m[1])); on(`freeze ${SHOT} ${N}`, (m) => paced("still", "standing still", m[1]));
+  // Two clips in one picture: in one shot, or through the whole film. Without a number it is clip 2.
+  const SIDE = "(?:side[- ]by[- ]side|split[- ]?screens?|next to each other|duet)", PIP = "(?:picture[- ]in[- ]picture|pip|face ?cam|reaction(?: video)?)", GREEN = "(?:green|blue)[- ]?screen", AT = "(?:(top|upper|bottom|lower)[- ]?)?(left|right)?", CORNER = `(?:small )?in (?:the |a )?${AT} ?corner`;
+  const placeOf = (v: string, h: string): { place?: Place } => (v || h ? { place: `${/^(?:bottom|lower)/.test(v) ? "bottom" : "top"} ${h || "right"}` as Place } : {}), SEEN_AS: Record<How, string> = { side: "beside", corner: "in the corner of", behind: "behind the person in" };
+  const two = (how: How, clip: string, shot: string, place: { place?: Place } = {}) => op({ do: "pair", shot: +shot, clip: +clip || 2, how, ...place }, `Clip ${+clip || 2} ${SEEN_AS[how]} shot ${shot}${place.place ? `, ${place.place}` : ""}`);
+  const film = (how: How, clip: string, first = "", place: { place?: Place } = {}) => { const pair: Pair = { how, with: +clip || 2, clip: +first || 0, ...place }; want({ pair }, `Clip ${pair.with} ${SEEN_AS[how]} ${pair.clip ? `clip ${pair.clip}` : "the other clips"}${place.place ? `, ${place.place}` : ""}`); };
+  const IN = `(?:in|on|for|of|at) ${SHOT} ${N}`, BEHIND = "(?:behind|as (?:the |a )?background (?:of|for|in))", PUT = "(?:(?:put|use|show|add|place|make|play) )?";
+  on(`(?:only one (?:clip|picture) ${IN}|${OFF} (?:${SIDE}|${PIP}|${GREEN}|second (?:clip|picture)|corner (?:clip|picture)) ${IN})`, (m) => { const n = +(m[1] || m[2]); op({ do: "single", shot: n }, `Only one picture in shot ${n}`); });
+  on(`(?:${OFF}) (?:${SIDE}|${PIP}|${GREEN})`, () => want({ pair: null }, "One clip at a time"));
+  on(`${PUT}${CLIP} ${N} ${BEHIND} ${SHOT} ${N}`, (m) => two("behind", m[1], m[2]));
+  on(`${PUT}${GREEN} ${IN} (?:with|to|by) ${CLIP} ${N}`, (m) => two("behind", m[2], m[1]));
+  on(`${PUT}${CLIP} ${N} ${CORNER} of ${SHOT} ${N}`, (m) => two("corner", m[1], m[4], placeOf(m[2], m[3])));
+  on(`${PUT}${CLIP} ${N} (?:beside|next to) ${SHOT} ${N}`, (m) => two("side", m[1], m[2]));
+  on(`(?:split|${PUT}(?:a )?${SIDE} ${"(?:in|on|for)"}) ${SHOT} ${N} with ${CLIP} ${N}|${SHOT} ${N} ${SIDE} with ${CLIP} ${N}`, (m) => two("side", m[2] || m[4], m[1] || m[3]));
+  on(`${PUT}${CLIP} ${N} (?:behind|as (?:the |a )?background (?:of|for)) ${CLIP} ${N}`, (m) => film("behind", m[1], m[2]));
+  on(`${PUT}${CLIP} ${N} (?:behind (?:me|us|him|her|them|the (?:person|speaker|man|woman|people|others?))|(?:as|for) (?:the |my |a )?(?:new )?background)`, (m) => film("behind", m[1]));
+  on(`(?:replace|change|swap) (?:the |my )?(?:(?:green|blue)(?:[- ]?screen)?|background)(?: background)? (?:with|to|by|for|into) ${CLIP} ${N}`, (m) => film("behind", m[1]));
+  on(`(?:with |use |add )?(?:a |the )?${GREEN}(?: effect)?(?:(?: with|:)? ${CLIP} ${N})?`, (m) => film("behind", m[1]));
+  on(`${PUT}${CLIP} ${N} (?:small )?${CORNER}(?: of (?:${CLIP} ${N}|the (?:film|video|others?)))?`, (m) => film("corner", m[1], m[4], placeOf(m[2], m[3])));
+  on(`${PUT}(?:clips? )?${N} (?:and|&) (?:${CLIP} )?${N} ${SIDE}`, (m) => film("side", m[2], m[1]));
+  on(`${PUT}${CLIP} ${N} (?:beside|next to) ${CLIP} ${N}`, (m) => film("side", m[1], m[2]));
+  on(`(?:with |use |add )?(?:an? |the )?${PIP}(?:(?: with|:)? ${CLIP} ${N})?(?: (?:in|at) (?:the )?${AT} ?corner)?`, (m) => film("corner", m[1], "", placeOf(m[2], m[3])));
+  on(`(?:with |use |add |in )?(?:an? |the )?${SIDE}(?:(?: with|:)? ${CLIP} ${N})?`, (m) => film("side", m[1]));
   const STEADY = "(?:steady|stead(?:y|ier)|stabili[sz]ed?)";
   on(`(?:don't |do not |dont |no |un)${STEADY} ${SHOT} ${N}`, (m) => op({ do: "steady", shot: +m[1], on: false }, `Shot ${m[1]} stays as it was filmed`));
   on(`(?:make |keep )?(?:${STEADY} ${SHOT} ${N}|${SHOT} ${N} (?:more )?${STEADY})`, (m) => { const n = m[1] || m[2]; op({ do: "steady", shot: +n }, `The shaking goes out of shot ${n}`); });
@@ -202,5 +225,6 @@ export function ask(sentence: string): Asked {
   for (const x of s.matchAll(/@(\d+)@/g)) { const t = held[+x[1]]; if (a.wants.words === undefined && !never(s.slice(0, x.index)) && !/\b(?:name|quote|price|points?|count ?down|number|chart|bars?|cards?)\b[^;.!?]*$/.test(s.slice(0, x.index))) want({ words: t }, `At the start: “${t}”`); else a.unsure.push(`“${t}”`); }
   for (const part of s.replace(/@\d+@/g, " ").split(/[;,.!?\n]+/)) { const left = spare(part); if (left) a.unsure.push(left); }
   a.did = [...new Set(a.did)];
+  a.changes = [...a.changes.filter((c) => c.do !== "pair"), ...a.changes.filter((c) => c.do === "pair")]; // the second clip comes when the shot has its own
   return a;
 }
