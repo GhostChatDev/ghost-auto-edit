@@ -10,10 +10,11 @@ import type { Result } from "#src/edit/result.ts";
 import { reword, type Line, type Word } from "#src/edit/words.ts";
 import type { Wants } from "#src/edit/wants.ts";
 import { helpers } from "./helpers.ts";
+import { reshape } from "./heroes.ts";
 
 // What the app knows: what the person wants, the film that is being made or was made, and the changes not yet in it.
 export type Done = { url: string; film: Film; result: Result; quick: boolean; mended?: Mended };
-export type At = { kind: "pick" } | { kind: "work"; step: Step; part: number; old: Done | null } | ({ kind: "done" } & Done);
+export type At = { kind: "pick" } | { kind: "work"; step: Step | "draw"; part: number; old: Done | null } | ({ kind: "done" } & Done);
 type Mended = { words: Word[]; plan: Plan; say: string; long?: number }; // captions put right by hand, the cut they belong to, and the voice-over they write down
 type Held = Done & { draft: Plan | null; lines: Word[] | null; cards: Card[]; end: string }; // the film while the clips are looked at again, with what was still waiting
 const CUT: (keyof Wants)[] = ["auto", "style", "seconds", "pace", "speed", "inTurn", "out", "pair", "seed"]; // these cut the film anew; the rest leaves the shots as they are
@@ -47,6 +48,7 @@ export function useFilm(clips: Clip[], start: () => Wants, quick: boolean, tunes
       const mended: Mended | undefined = mends ? { words: mends.lines, plan: mends.film.plan, say: mends.film.wants.say, long: mends.film.spoke } : (last ?? held)?.mended;
       const fits = mended && mended.say.trim() === w.say.trim(), put = w.captions && fits ? mended : undefined, spoke = put?.long ? { words: put.words, long: put.long } : undefined, keep = put && !spoke ? { words: put.words, plan: put.plan } : undefined;
       const said = !put && o.plan && o.plan === last?.film.plan && same(w, last.film.wants, SAID) && last.film.said.length ? last.film.said : undefined;
+      if (clips.some((x) => x.hero && x.hero.shape !== w.shape)) await reshape(clips, w.shape, { signal: c.signal, onPart: (part) => left() || setAt({ kind: "work", step: "draw", part, old }) });
       const film = await make({ quick, otherPart: o.otherPart, tune: tunes.find((t) => t.id === w.tune), plan: o.plan, asked: o.asked, from: shown, fromCards: seen, ...(await helpers()), clips, wants: w, said, keep, spoke, canvas: canvas.current!, signal: c.signal, onStep: (step, part) => left() || setAt({ kind: "work", step, part, old }) });
       if (left()) return;
       if (hand && !o.plan) film.notes.push("The shots are chosen anew, so the changes you made to single shots are not in this one.");

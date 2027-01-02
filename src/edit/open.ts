@@ -1,7 +1,7 @@
 // Opens the person's own files, on their device. Reading only: a file is never written, and never sent anywhere.
 import { ALL_FORMATS, AudioBufferSink, BlobSource, EncodedPacketSink, Input, VideoSampleSink, type InputAudioTrack, type InputVideoTrack, type VideoSample } from "mediabunny";
 import { single } from "./auto.ts";
-import { crop } from "./frame.ts";
+import { crop, type Shape } from "./frame.ts";
 import { changes, loudness, piecesOf, speech } from "./hear.ts";
 import { grey, look, mark, often, score, times, tiny } from "./measure.ts";
 import type { Item, Span } from "./plan.ts";
@@ -16,6 +16,7 @@ export type Clip = {
   thumb: string; track?: InputVideoTrack; heard?: InputAudioTrack; // heard: its sound, when it has one that can be played here
   load?: (w: number, h: number, across: number, down: number) => Promise<Photo>; // a photo for a film of this size; the caller closes it
   item?: Item; // what measuring found
+  hero?: { file: File; moves: string[]; shape: Shape; nth: number }; // a 3D hero: what it was drawn from and for which shape (src/app/heroes.ts)
   close: () => void;
 };
 export type Photo = { picture: HTMLCanvasElement; across: number; down: number; close: () => void };

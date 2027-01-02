@@ -5,10 +5,21 @@ export type Told = { name: string; from: number; to: number }; // what whoever p
 export const MOST_MOVES = 8;
 
 const ROUND = /^(idle|stand|walk|run|talk)$/; // these go round and round, also when the file doesn't say so
-const FIRST = ["walk", "strike", "run", "jump", "talk", "win", "cheer", "dance", "wave"], USUAL = 5; // with no wish: what shows a figure best
+const FIRST = ["walk", "strike", "run", "jump", "talk", "win", "cheer", "dance", "wave", "kick", "cross", "jab"], USUAL = 5; // with no wish: what shows a figure best
 const LEAST = 2.4, BLEND = 0.25, REST = 0.5; // seconds
 
 export const moveOf = (name: string, seconds: number): Move => { const plain = name.replace(/-loop$/, ""); return { name: plain, seconds, loop: plain !== name || ROUND.test(plain) }; };
+
+// A file with a 3D figure, and which moves stand in it: read from its first part alone, without opening the figure. null: it is no such file.
+export const isFigure = (f: { name: string }) => /\.glb$/i.test(f.name);
+export function movesIn(bytes: ArrayBuffer): Move[] | null {
+  try {
+    const v = new DataView(bytes);
+    if (v.getUint32(0, true) !== 0x46546c67 || v.getUint32(16, true) !== 0x4e4f534a) return null;
+    const j = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 20, v.getUint32(12, true)))) as { animations?: { name?: string; samplers: { input: number }[] }[]; accessors?: { max?: number[] }[] };
+    return (j.animations ?? []).map((a, n) => moveOf(a.name ?? `move ${n + 1}`, Math.max(0, ...a.samplers.map((s) => j.accessors?.[s.input]?.max?.[0] ?? 0))));
+  } catch { return null; }
+}
 
 // missing: moves that were wished for and that this figure doesn't have.
 export function pick(have: Move[], want: string[] = []): { names: string[]; missing: string[] } {

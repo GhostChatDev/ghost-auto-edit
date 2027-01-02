@@ -1,14 +1,15 @@
 // A 3D figure with moves (a GLB, as Comet Kit makes them) becomes an ordinary clip: drawn in the film's shape, move after
 // move, while the camera goes slowly from side to side. After that the editor knows no difference. Same file, same clip.
 import { BufferTarget, CanvasSource, Mp4OutputFormat, Output, Quality } from "mediabunny";
-import { AnimationMixer, CanvasTexture, CircleGeometry, DirectionalLight, Group, HemisphereLight, Mesh, MeshBasicMaterial, PerspectiveCamera, SRGBColorSpace, Scene, Vector3, WebGLRenderer, type Material, type Object3D, type Texture } from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { SIZES, type Shape } from "#src/edit/frame.ts";
-import { moveOf, pick, poseAt, spotAt, timeline, type Told } from "#src/edit/moves.ts";
+import { AnimationMixer, CanvasTexture, CircleGeometry, DirectionalLight, Group, HemisphereLight, Mesh, MeshBasicMaterial, PerspectiveCamera, SRGBColorSpace, Scene, TextureLoader, Vector3, WebGLRenderer, type Material, type Object3D, type Texture } from "three";
+import { GLTFLoader, type GLTFParser } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { SIZES, type Shape } from "./frame.ts";
+import { moveOf, pick, poseAt, spotAt, timeline, type Told } from "./moves.ts";
 
 export type How = { shape?: Shape; moves?: string[]; small?: boolean }; // small: only to be looked at, in half the size and half the pictures
 export type Figure = { file: File; told: Told[]; missing: string[]; all: string[] };
-export const isFigure = (f: File) => /\.glb$/i.test(f.name);
+// Its pictures are opened as pictures of the page: the loader's usual way asks for them as if they were an address, and a page that may ask none can't.
+const loader = () => new GLTFLoader().register((p: GLTFParser) => { p.textureLoader = new TextureLoader(p.options.manager); return { name: "pictures" }; });
 const BITS = 12_000_000;
 const BACKS = [["#f8cf73", "#e9805a"], ["#8fd3c8", "#3f8f9b"], ["#c3b5f2", "#7d6bc9"], ["#f6b3b8", "#d9688a"], ["#a9d3f5", "#5b8fd0"]]; // two heroes in a row don't stand in front of the same colour
 
@@ -16,15 +17,15 @@ const painted = (w: number, h: number, paint: (pen: CanvasRenderingContext2D) =>
 const fade = (pen: CanvasRenderingContext2D, g: CanvasGradient, [a, b]: string[], w: number, h: number) => { g.addColorStop(0, a); g.addColorStop(1, b); pen.fillStyle = g; pen.fillRect(0, 0, w, h); };
 
 /** Throws in plain words. nth: the clip's number, it chooses the colour behind. */
-export async function drawn(f: File, nth: number, how: How, onPart: (part: number) => void): Promise<Figure> {
-  const gltf = await new GLTFLoader().parseAsync(await f.arrayBuffer(), "").catch(() => { throw new Error("This 3D file can't be read."); });
+export async function drawn(f: File, nth: number, how: How, onPart: (part: number) => void, signal?: AbortSignal): Promise<Figure> {
+  const gltf = await loader().parseAsync(await f.arrayBuffer(), "").catch(() => { throw new Error("This 3D file can't be read."); });
   const have = gltf.animations.map((a) => moveOf(a.name, a.duration)), all = have.map((m) => m.name), { names, missing } = pick(have, how.moves);
   if (!all.length) throw new Error("This 3D file has no moves. Only figures with moves can be used so far, like the heroes of Comet Kit.");
   if (!names.length) throw new Error(`This figure has none of the moves asked for (${missing.join(", ")}). It has: ${all.join(", ")}.`);
   const { parts, told, seconds } = timeline(have, names), [w, h] = SIZES[how.shape ?? "upright"].map((x) => (how.small ? x / 2 : x)), scene = new Scene(), turn = new Group(), figure = gltf.scene, fps = how.small ? 15 : 30, mixer = new AnimationMixer(figure), does = gltf.animations.map((a) => mixer.clipAction(a));
   const pose = (t: number) => { const now = poseAt(have, parts, t); does.forEach((d, i) => { const p = now.find((x) => x.move === i); if (!p) { d.stop(); return; } d.play(); d.time = p.time; d.setEffectiveWeight(p.share); }); mixer.update(0); figure.updateMatrixWorld(true); };
   let renderer: WebGLRenderer;
-  try { renderer = new WebGLRenderer({ antialias: !how.small, preserveDrawingBuffer: true }); } catch { throw new Error("This Chrome can't draw 3D here."); }
+  try { renderer = new WebGLRenderer({ antialias: !how.small, preserveDrawingBuffer: true }); } catch { throw new Error("This phone or browser can't draw 3D."); }
   const out = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target: new BufferTarget() });
   try {
     turn.add(figure); scene.add(turn);
@@ -50,7 +51,7 @@ export async function drawn(f: File, nth: number, how: How, onPart: (part: numbe
     const film = new CanvasSource(renderer.domElement, { codec: "avc", quality: new Quality({ bitrate: BITS * ((w * h) / (1080 * 1920)) }), keyFrameInterval: 1 });
     out.addVideoTrack(film, { frameRate: fps });
     await out.start();
-    for (let n = 0, all = Math.round(seconds * fps); n < all; n++) { const t = n / fps; turned(t); aim(t); renderer.render(scene, eye); await film.add(t, 1 / fps); if (n % 15 === 0) onPart(n / all); }
+    for (let n = 0, all = Math.round(seconds * fps); n < all; n++) { signal?.throwIfAborted(); const t = n / fps; turned(t); aim(t); renderer.render(scene, eye); await film.add(t, 1 / fps); if (n % 15 === 0) onPart(n / all); }
     film.close(); await out.finalize();
     return { file: new File([out.target.buffer!], f.name.replace(/\.glb$/i, ".mp4"), { type: "video/mp4" }), told, missing, all };
   } catch (e) { if (out.state !== "finalized") await out.cancel().catch(() => {}); throw e; } finally {

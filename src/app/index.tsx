@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Clapperboard, Download, Film as FilmIcon, Plus, Shuffle, Square, SlidersHorizontal, Undo2, WandSparkles, X } from "lucide-react";
+import { Box, Clapperboard, Download, Film as FilmIcon, Plus, Shuffle, Square, SlidersHorizontal, Undo2, WandSparkles, X } from "lucide-react";
 // Straight from their files: the parts' index would also bring the account service, which this app has no use for.
 import { Button } from "#src/components/Button.tsx";
 import { Meter } from "#src/components/parts.tsx";
@@ -19,6 +19,8 @@ import { Ask } from "./Ask.tsx";
 import { examples } from "./examples.ts";
 import { hearsHere } from "./helpers.ts";
 import { FilmStep, type Tab } from "./FilmStep.tsx";
+import { openHero } from "./heroes.ts";
+import { HeroSheet } from "./HeroSheet.tsx";
 import { Settings } from "./Settings.tsx";
 import { startOf, useSettings, worth, type Kept } from "./settings.ts";
 import { Setup } from "./Setup.tsx";
@@ -34,18 +36,18 @@ import "./app.css";
 const NAME = "Ghost Auto Edit";
 const MOST = 20;
 const SHAPE = { upright: "upright", square: "square", wide: "wide" } as const;
-const SAYS: Record<Step, string> = { look: "Looking for the best moments", music: "Writing the music", film: "Cutting your film", check: "Playing it back to check" };
+const SAYS: Record<Step | "draw", string> = { draw: "Drawing your 3D heroes for this shape", look: "Looking for the best moments", music: "Writing the music", film: "Cutting your film", check: "Playing it back to check" };
 type Prompted = { was: Wants; did: Partial<Wants> } | null;
 const plainly = (k: keyof Wants, v: unknown) => JSON.stringify(v, (key, x) => (k === "cards" && key === "shot" ? 0 : x)); // where a card went by itself is nobody's choice
 const withoutPrompt = (now: Wants, p: Prompted): Wants => (p ? { ...now, ...Object.fromEntries((Object.keys(p.did) as (keyof Wants)[]).filter((k) => plainly(k, now[k]) === plainly(k, p.did[k])).map((k) => [k, p.was[k]])) } : now);
 
 export default function AutoEdit() {
-  const [clips, setClips] = useState<Clip[]>([]), [bad, setBad] = useState<Bad[]>([]), [opening, setOpening] = useState(0), [saving, setSaving] = useState(false), [hears, setHears] = useState(false);
+  const [clips, setClips] = useState<Clip[]>([]), [bad, setBad] = useState<Bad[]>([]), [opening, setOpening] = useState(0), [drawing, setDrawing] = useState(""), [saving, setSaving] = useState(false), [hears, setHears] = useState(false);
   const [text, setText] = useState(""), [read, setRead] = useState<Asked | null>(null), [fix, setFix] = useState(""), [fixed, setFixed] = useState<Asked | null>(null), [tab, setTab] = useState<Tab>("say");
-  const keep = useSettings(), kept = keep.value, [place, setPlace] = useState<"clips" | "style">("clips"), [sheet, setSheet] = useState<"settings" | "leave" | null>(null), [saved, setSaved] = useState<string[]>([]);
+  const keep = useSettings(), kept = keep.value, [place, setPlace] = useState<"clips" | "style">("clips"), [sheet, setSheet] = useState<"settings" | "leave" | "hero" | null>(null), [saved, setSaved] = useState<string[]>([]);
   const [tunes, setTunes] = useState<Tune[]>([]), [tuning, setTuning] = useState({ on: false, wrong: "" });
   const f = useFilm(clips, () => startOf(kept), kept.quick, tunes), { at, wants } = f, done = f.done;
-  const busy = useRef(false), round = useRef(0), next = useRef(1), used = useRef(""), set = useRef<Prompted>(null), head = useRef<HTMLHeadingElement>(null);
+  const busy = useRef(false), round = useRef(0), pen = useRef<AbortController | null>(null), next = useRef(1), used = useRef(""), set = useRef<Prompted>(null), head = useRef<HTMLHeadingElement>(null);
   const { say, toast } = useToast();
   useEffect(() => { void hearsHere().then(setHears); }, []);
   const here = at.kind !== "pick" ? at.kind : clips.length || f.held ? place : "start", was = useRef<string>(here);
@@ -71,6 +73,19 @@ export default function AutoEdit() {
       if (mine !== round.current) { if (!isBad(c)) c.close(); return; } // the person left meanwhile
       if (isBad(c)) setBad((b) => [...b, c]); else setClips((cs) => [...cs, c]);
     }
+  };
+  // A 3D hero: drawn into a clip in the film's shape, which takes some seconds.
+  const hero = async (file: () => Promise<File>, name: string, moves: string[]) => {
+    setSheet(null);
+    if (busy.current) return;
+    if (clips.length >= MOST) return say(`${MOST} is the most for one film.`);
+    busy.current = true; setBad([]); f.setWrong(""); setOpening(1); setDrawing(name);
+    const mine = round.current, c = (pen.current = new AbortController()), id = next.current++;
+    try {
+      const got = await openHero({ file: await file(), moves, shape: wants.shape, nth: clips.filter((x) => x.hero).length + 1 }, id, { signal: c.signal, onPart: (p) => { if (mine === round.current) setDrawing(`${name}, ${Math.round(p * 100)}%`); } });
+      if (mine !== round.current) { if (!isBad(got)) got.close(); return; }
+      if (isBad(got)) setBad([got]); else setClips((cs) => [...cs, got]);
+    } catch (e) { if (mine === round.current) setBad([{ id, name, why: (e as Error).message }]); } finally { if (mine === round.current) { busy.current = false; setOpening(0); setDrawing(""); } }
   };
   const song = async (file: File) => {
     const mine = round.current;
@@ -119,7 +134,7 @@ export default function AutoEdit() {
   // One step back, out to the start, and along the steps. What would be lost is asked about first.
   const shown = done ?? f.held ?? (at.kind === "work" ? at.old : null), unsaved = [shown, f.before].filter((d): d is Done => d !== null && !saved.includes(d.url)); // the films that would be lost
   const working = at.kind === "work", inside = clips.length > 0 || opening > 0 || shown !== null;
-  const leave = () => { round.current++; busy.current = false; setOpening(0); clips.forEach((c) => c.close()); f.leave(); setClips([]); setBad([]); setText(""); setRead(null); setFix(""); setFixed(null); used.current = ""; set.current = null; setSaved([]); setTunes([]); setTuning({ on: false, wrong: "" }); setTab("say"); setPlace("clips"); setSheet(null); scrollTo({ top: 0 }); };
+  const leave = () => { round.current++; pen.current?.abort(); busy.current = false; setOpening(0); setDrawing(""); clips.forEach((c) => c.close()); f.leave(); setClips([]); setBad([]); setText(""); setRead(null); setFix(""); setFixed(null); used.current = ""; set.current = null; setSaved([]); setTunes([]); setTuning({ on: false, wrong: "" }); setTab("say"); setPlace("clips"); setSheet(null); scrollTo({ top: 0 }); };
   const out = () => { if (shown && !unsaved.length && !working && !f.changed && !f.held?.draft && !f.held?.lines) leave(); else setSheet("leave"); };
   const go = (to: Place) => {
     if (to === "film") { if (f.newer) say("This is your film as it was. Your new choices wait in Style."); return f.resume(); }
@@ -145,7 +160,7 @@ export default function AutoEdit() {
       <input type="file" accept="image/*,video/*" multiple disabled={opening > 0} onChange={(e) => { const got = [...(e.target.files ?? [])]; e.target.value = ""; if (got.length) void add(got); }} />
     </label>
   );
-  const early = working && (at.step === "look" || at.step === "music"), empty = !inside, shape = done ? done.film.wants.shape : wants.shape;
+  const early = working && (at.step === "draw" || at.step === "look" || at.step === "music"), empty = !inside, shape = done ? done.film.wants.shape : wants.shape;
   const wont = bad.length && at.kind === "pick" ? <div className="ae-wrong" role="alert"><ul>{bad.map((b) => <li key={b.id}><strong>{b.name}</strong> {b.why}</li>)}</ul></div> : null;
   return (
     <div className="app">
@@ -155,14 +170,14 @@ export default function AutoEdit() {
           <canvas ref={f.canvas} className={`ae-film is-${shape}`} hidden={!working || early} aria-hidden="true" />
           {early ? <div className={`ae-film is-${shape} ae-wall`} aria-hidden="true">{clips.slice(0, 9).map((c) => <img key={c.id} src={c.thumb} alt="" />)}</div> : null}
           {done ? <video key={done.url} className={`ae-film is-${shape}`} src={done.url} controls playsInline loop autoPlay /> : null}
-          {at.kind === "pick" ? (empty ? <Strip /> : <ul className="ae-grid">{clips.map((c, n) => <li key={c.id}><img src={c.thumb} alt={`${c.kind}: ${c.name}`} /><span className="ae-long">{n + 1}{c.kind === "video" ? `, ${Math.max(1, Math.round(c.seconds))} s` : ""}</span><button type="button" aria-label={`Take out ${c.name}`} onClick={() => drop(c)}><X size={18} aria-hidden="true" /></button></li>)}{!opening && clips.length < MOST && place === "clips" ? <li>{picker("Add more", false)}</li> : null}{opening ? <li className="ae-opening"><span role="status">Opening {opening}</span></li> : null}</ul>) : null}
+          {at.kind === "pick" ? (empty ? <Strip /> : <ul className="ae-grid">{clips.map((c, n) => <li key={c.id}><img src={c.thumb} alt={`${c.kind}: ${c.name}`} /><span className="ae-long">{n + 1}{c.kind === "video" ? `, ${Math.max(1, Math.round(c.seconds))} s` : ""}</span><button type="button" aria-label={`Take out ${c.name}`} onClick={() => drop(c)}><X size={18} aria-hidden="true" /></button></li>)}{!opening && clips.length < MOST && place === "clips" ? <><li>{picker("Add more", false)}</li><li><button type="button" className="ae-add ae-add-hero" onClick={() => setSheet("hero")}><Box size={24} aria-hidden="true" /> 3D hero</button></li></> : null}{opening ? <li className="ae-opening"><span>{drawing ? <>Drawing {drawing}</> : <>Opening {opening}</>}</span></li> : null}</ul>) : null}
         </section>
 
         <section className="ae-side">
           {at.kind === "pick" && empty ? <>
             <h1 ref={head} tabIndex={-1}>Your clips in. A film out.</h1>
             <p>Pick about five photos and videos, up to 20 minutes each. The app finds the best moments, cuts them on the beat and adds music.</p>
-            <div className="do">{picker("Pick photos and videos", true)}<Button kind="ghost" onClick={() => void add(examples)}>Try with examples</Button></div>
+            <div className="do">{picker("Pick photos and videos", true)}<Button onClick={() => setSheet("hero")}><Box size={18} aria-hidden="true" /> Add a 3D hero</Button><Button kind="ghost" onClick={() => void add(examples)}>Try with examples</Button></div>
             <p className="muted">They stay on this device. Nothing is uploaded.</p>
           </> : null}
           {at.kind === "pick" && !empty && place === "clips" ? <>
@@ -202,6 +217,7 @@ export default function AutoEdit() {
       {done ? <div className="ae-bar" role="region" aria-label="What to do next">{f.changed && f.fits ? <><p>Your changes are not in the film yet.</p><div><Button onClick={f.forget}>Forget them</Button><Button kind="primary" onClick={() => void f.again(wants)}><Clapperboard size={18} aria-hidden="true" /> Make the changes</Button></div></>
         : <div>{f.fits ? <Button onClick={() => void f.again({ ...wants, seed: wants.seed + 1 })}><Shuffle size={18} aria-hidden="true" /> Another version</Button> : null}<Button kind="primary" disabled={saving} onClick={() => void save(done)}><Download size={18} aria-hidden="true" /> {saving ? "Saving" : "Save"}</Button></div>}</div> : null}
       {sheet === "settings" ? <Settings kept={kept} set={keepThis} saved={keep.saved} onClose={closeSheet} /> : null}
+      {sheet === "hero" ? <HeroSheet onAdd={(file, name, moves) => void hero(file, name, moves)} onClose={closeSheet} /> : null}
       {sheet === "leave" ? <Sheet title="Leave this film?" onClose={closeSheet} actions={<><Button onClick={closeSheet}>Stay here</Button>{unsaved.length ? <Button disabled={saving} onClick={() => void save(unsaved[0])}><Download size={18} aria-hidden="true" /> Save</Button> : null}<Button kind="danger" onClick={leave}>Leave</Button></>}>
         <p>{working ? "The film being made stops. " : ""}{!shown ? "The clips you picked go from the app." : !unsaved.length ? "Your film is saved." : unsaved[0] === shown ? "Save your film first if you want to keep it." : "Your film is saved, but the one before it isn't."}{f.changed || f.held?.draft || f.held?.lines ? " Your last changes are not in it yet." : ""} Your own photos and videos stay as they are.</p>
       </Sheet> : null}
@@ -211,5 +227,5 @@ export default function AutoEdit() {
 }
 
 // Most of the time goes into the film itself.
-const SHARE: Record<Step, [number, number]> = { look: [0, 0.2], music: [0.2, 0.05], film: [0.25, 0.7], check: [0.95, 0.05] };
-const overall = (s: Step, part: number) => SHARE[s][0] + SHARE[s][1] * part;
+const SHARE: Record<Step | "draw", [number, number]> = { draw: [0, 0], look: [0, 0.2], music: [0.2, 0.05], film: [0.25, 0.7], check: [0.95, 0.05] };
+const overall = (s: Step | "draw", part: number) => SHARE[s][0] + SHARE[s][1] * part;

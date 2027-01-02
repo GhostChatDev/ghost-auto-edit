@@ -4,20 +4,20 @@ import "#src/app/fonts.ts";
 import { helpers } from "#src/app/helpers.ts";
 import type { Card } from "#src/edit/cards.ts";
 import { type Change, type Exact } from "#src/edit/change.ts";
-import { camera, crop } from "#src/edit/frame.ts";
+import { spots } from "#src/edit/hyperframes.ts";
 import { make, study, type Film } from "#src/edit/make.ts";
 import { score } from "#src/edit/measure.ts";
 import { openSong } from "#src/edit/open-song.ts";
 import type { Sound, Tune } from "#src/edit/own-song.ts";
 import { mono, isBad, open, pictures, still, type Clip } from "#src/edit/open.ts";
 import type { Plan } from "#src/edit/plan.ts";
-import { STYLES } from "#src/edit/styles.ts";
 import { cardsOf, clipSound, track } from "#src/edit/track.ts";
 import type { Wants } from "#src/edit/wants.ts";
 import type { Word } from "#src/edit/words.ts";
 import { wav } from "#src/edit/music/sound.mjs";
 import { ALL_FORMATS, BlobSource, Input } from "mediabunny";
-import { drawn, isFigure, type How } from "./figure.ts";
+import { drawn, type How } from "#src/edit/figure.ts";
+import { isFigure } from "#src/edit/moves.ts";
 
 type Ask = { wants: Wants; asked?: Change[]; changes?: Change[]; keep?: { words: Word[]; plan: Plan }; from?: Plan; fromCards?: Card[]; shots?: Exact[]; plan?: Plan; said?: Word[]; otherPart?: boolean; seen?: unknown[] };
 const clips: Clip[] = [], made = new Map<number, File>(), stays = new AbortController().signal;
@@ -97,8 +97,7 @@ const edit = {
   async parts(a: { wants: Wants; plan: Plan; width: number; height: number }) {
     const { plan, width, height } = a, wants = { ...a.wants, tune: tune?.id ?? "" }, own = wants.sound === "music" && wants.style !== "talk" ? undefined : await clipSound(plan, clips, () => false, wants.clean), { speak } = await helpers();
     bytes = wav(await track(plan, wants, clips, own, wants.say.trim() && speak ? await speak(wants.say, wants.speaker).then((v) => (v.wave.length ? v : undefined)) : undefined, stays, cardsOf(plan, wants).placed, { tune, sounds }));
-    const at = (n: number, shot: Plan["shots"][number]) => { const c = clips[shot.item - 1], m = camera(shot, n, plan.fps, c.kind === "photo", STYLES[wants.style].land), b = crop(c.width, c.height, width, height, m.across, m.down, m.zoom), s = width / b.w; return { x: round(-b.x * s), y: round(-b.y * s), scale: round(s, 5) }; };
-    return { bytes: bytes.length, places: plan.shots.map((s) => ({ width: clips[s.item - 1].width, height: clips[s.item - 1].height, kind: clips[s.item - 1].kind, at: [0, Math.min(s.frames - 1, Math.round(plan.fps * 0.3)), ...(s.punch ? [s.punch[0], s.punch[0] + 0.25, s.punch[1], s.punch[1] + 0.45].map((t) => Math.min(s.frames - 1, Math.round(t * plan.fps))) : []), s.frames - 1].sort((a, b) => a - b).filter((n, i, all) => all.indexOf(n) === i).map((n) => ({ t: round(n / plan.fps, 3), ...at(n, s) })) })) };
+    return { bytes: bytes.length, places: spots(plan, wants.style, clips, width, height) };
   },
 };
 Object.assign(window, { edit, ready: true });

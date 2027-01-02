@@ -7,6 +7,7 @@ import { changeAll, exact, type Change, type Exact } from "./change.ts";
 import { confetti, drawCard } from "./draw-cards.ts";
 import { camera, crop, SIZES, type Shape, type Box } from "./frame.ts";
 import { lookOf } from "./looks.ts";
+import { drawMark, type Mark } from "./mark.ts";
 import type { Two } from "./mix.ts";
 import { backwards, listen, measure, paper, pictures, readWords, shake, type Clip, type HearWords, type Pen } from "./open.ts";
 import { big, caption, fontsOf, grade, join } from "./paint.ts";
@@ -27,6 +28,7 @@ export type Step = "look" | "music" | "film" | "check";
 export type Wish = {
   clips: Clip[]; wants: Wants; canvas: HTMLCanvasElement; onStep: (s: Step, part: number) => void; signal: AbortSignal;
   quick?: boolean; // 720p: made faster, a smaller file
+  fps?: number; mark?: Mark; // pictures a second, 30 when not said; the person's own mark in a corner
   asked?: Change[]; changes?: Change[]; // exact changes, clips and shots counted from 1. asked: by the numbers of the film as it is seen; changes: one after the other
   shots?: Exact[]; // every shot said exactly
   plan?: Plan; said?: Word[]; // a cut list and captions that are there already: a changed film
@@ -42,7 +44,7 @@ export type Wish = {
 export type Film = { blob: Blob; plan: Plan; wants: Wants; said: Word[]; quiet: boolean; notes: string[]; width: number; height: number; sound: AudioCodec | null; left: number; spoke?: number; took: Record<Step, number>; wrong: string[] };
 export class Trouble extends Error {}
 
-const BITS = 10_000_000; // a second of a 1080p film
+const BITS = 10_000_000; // a second of a 1080p film with 30 pictures; 60 take half as much again
 const now = () => performance.now() / 1000;
 const pause = () => new Promise((r) => setTimeout(r, 0)); // lets the page paint and a tap on Stop through
 
@@ -121,11 +123,11 @@ export async function make(o: Wish): Promise<Film> {
     let more = false;
     for (const [n, c] of clips.entries()) if (o.heard?.[n] && c.heard) c.item!.words = single(o.heard[n]);
     if (o.hearWords || o.heard) for (const [n, c] of speaks.entries()) more = (await readWords(c, c.item!.words ? null : o.hearWords ?? null, signal, (p) => onStep("look", 0.5 + (0.5 * (n + p)) / speaks.length))) || more;
-    const now = tidy(mine).map((i) => (o.hearWords && i.words && !i.words.length ? { ...i, speech: [] } : i)), said = now.some((i) => i.words?.length), ask = { style: "talk" as const, seconds, seed: wants.seed };
+    const now = tidy(mine).map((i) => (o.hearWords && i.words && !i.words.length ? { ...i, speech: [] } : i)), said = now.some((i) => i.words?.length), ask = { fps: o.fps, style: "talk" as const, seconds, seed: wants.seed };
     if (wants.say.trim() || !(said || (!o.hearWords && !o.heard && speaks.length))) {
       notes.push(wants.say.trim() ? "There is a voice-over, so the film is cut to that." : "Nobody speaks in your clips, so this is a film of their best moments.");
       wants = { ...wants, auto: false, style: wants.style === "talk" ? "promo" : wants.style, captions: Boolean(wants.say.trim()) && wants.captions, seconds: Math.min(30, seconds) };
-      return makePlan(mine, { style: wants.style, seconds: voice ? seconds : wants.seconds, bpm, seed: wants.seed, inTurn: wants.inTurn, pace: wants.pace, least: voice && voice.seconds + VOICE_AT + 0.5 });
+      return makePlan(mine, { fps: o.fps, style: wants.style, seconds: voice ? seconds : wants.seconds, bpm, seed: wants.seed, inTurn: wants.inTurn, pace: wants.pace, least: voice && voice.seconds + VOICE_AT + 0.5 });
     }
     wants = { ...wants, style: "talk" };
     if (!said) notes.push("The pauses are out. Captions, zooms and the title need the small AI that listens, and it isn't here.");
@@ -146,8 +148,8 @@ export async function make(o: Wish): Promise<Film> {
     const items = await study(clips, { ...o, talk: wants.style === "talk" || wants.auto, onPart: (p) => onStep("look", wants.auto && o.hearWords ? p * 0.5 : p) });
     if (!o.plan && !o.shots) { const c = cast(items, wants.pair, wants.out); if (typeof c === "string") { notes.push(c); wants = { ...wants, pair: null }; } else pairs = c; }
     if (wants.auto && !o.plan && !o.shots) return auto(items);
-    if (o.shots && !o.plan) { const p = exact(o.shots, items, { bpm: bpm ?? like, seed: wants.seed }); if (typeof p === "string") throw new Trouble(p); return p; }
-    return o.plan ?? makePlan(stay(items), { style: wants.style, seconds, bpm, seed: wants.seed, inTurn: wants.inTurn, pace: wants.pace, least: voice && voice.seconds + VOICE_AT + 0.5 });
+    if (o.shots && !o.plan) { const p = exact(o.shots, items, { fps: o.fps, bpm: bpm ?? like, seed: wants.seed }); if (typeof p === "string") throw new Trouble(p); return p; }
+    return o.plan ?? makePlan(stay(items), { fps: o.fps, style: wants.style, seconds, bpm, seed: wants.seed, inTurn: wants.inTurn, pace: wants.pace, least: voice && voice.seconds + VOICE_AT + 0.5 });
   });
   if (!plan) throw new Trouble(wants.out.length ? "There isn't enough to make a film without the clips that stay out. Say “use all my clips”, or add a few more." : "There isn't enough to make a film. Add a few more photos, or clips longer than one second.");
   const talked = wants.style === "talk" && !o.plan && !o.shots ? partOf(stay(clips.map((x) => x.item!)), seconds, wants.seed) : null;
@@ -200,7 +202,7 @@ export async function make(o: Wish): Promise<Film> {
     Object.assign(canvas, { width: w, height: h });
     const pen = canvas.getContext("2d", { alpha: false })!;
     pen.imageSmoothingQuality = "high";
-    const film = new CanvasSource(canvas, { codec: "avc", quality: new Quality({ bitrate: Math.round((BITS * w * h) / (1080 * 1920)) }), keyFrameInterval: 1 });
+    const film = new CanvasSource(canvas, { codec: "avc", quality: new Quality({ bitrate: Math.round((BITS * w * h * (plan.fps > 30 ? 1.5 : 1)) / (1080 * 1920)) }), keyFrameInterval: 1 });
     const heard = sound ? new AudioBufferSource({ codec: sound, quality: new Quality({ bitrate: 192_000 }), transform: { sampleRate: 48_000 } }) : null;
     out.addVideoTrack(film, { frameRate: plan.fps });
     if (heard) out.addAudioTrack(heard);
@@ -229,6 +231,7 @@ export async function make(o: Wish): Promise<Film> {
         if (title) big(pen, w, h, wants.words.trim(), wants.style, look, t, until - t, false, undefined, wants.auto, small);
         if (card) drawCard(pen, w, h, card.card, look, t - card.at, card.to - t, rows.length > 0, wants.auto);
         if (line && (!title || wants.auto)) caption(pen, w, h, line, wants.style, wants.look, t);
+        if (o.mark) drawMark(pen, w, h, o.mark);
         const party = () => { if (wants.confetti && t >= endAt(plan)) confetti(pen, w, h, look, t - endAt(plan), wants.seed); };
         if (t >= ends) big(pen, w, h, wants.end.trim(), wants.style, look, t - ends, Infinity, true, party); else party();
       }

@@ -8,3 +8,4 @@ export { HOW_IDS, PLACES } from "#src/edit/two.ts";
 export { mixed, WANTS } from "#src/edit/wants.ts";
 export { cardsOf, endAt, titleFor } from "#src/edit/track.ts";
 export { captionLines } from "#src/edit/words.ts";
+export { fontOf, lostIn, page, SETUP } from "#src/edit/hyperframes.ts";

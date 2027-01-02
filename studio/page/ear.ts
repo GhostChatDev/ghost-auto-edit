@@ -24,3 +24,4 @@ export async function listen(folder: string, sound: Float32Array, onPart: (part:
   for (const [n, [a, b]] of all.entries()) out.push(...(await hear(m, sound.slice(Math.round(a * RATE), Math.round(b * RATE)), (p) => onPart((n + p) / all.length))).map((w) => ({ ...w, at: w.at + a, to: w.to + a })));
   return single(out).map((w) => ({ at: +w.at.toFixed(3), to: +w.to.toFixed(3), text: w.text }));
 }
+export { hearGroq } from "#src/ai/groq.ts";
