@@ -1,9 +1,12 @@
 // Opens the person's own files, on their device. Reading only: a file is never written, and never sent anywhere.
 import { ALL_FORMATS, AudioBufferSink, BlobSource, EncodedPacketSink, Input, VideoSampleSink, type InputAudioTrack, type InputVideoTrack, type VideoSample } from "mediabunny";
+import { single } from "./auto.ts";
 import { crop } from "./frame.ts";
-import { loudness, speech } from "./hear.ts";
+import { changes, loudness, speech } from "./hear.ts";
 import { grey, look, mark, often, score, times, tiny } from "./measure.ts";
-import type { Item } from "./plan.ts";
+import type { Item, Span } from "./plan.ts";
+import { moved, type Move } from "./steady.ts";
+import type { Word } from "./words.ts";
 
 export type Pen = CanvasRenderingContext2D;
 export type Clip = {
@@ -91,6 +94,41 @@ export async function* pictures(c: Clip, at: Iterable<number>): AsyncGenerator<V
   yield* new VideoSampleSink(c.track!).samplesAtTimestamps([...at].map((t) => t + first));
 }
 
+// The same, last one first. A clip can only be opened forwards, so a few at a time are opened, kept as pictures, and given back turned round.
+type Seen = { displayWidth: number; displayHeight: number; draw: (pen: Pen, ...at: [number, number, number, number, number, number, number, number]) => void; close: () => void };
+const TURNED = 10;
+export async function* backwards(c: Clip, at: number[], most: number): AsyncGenerator<Seen | null> {
+  for (let n = 0; n < at.length; n += TURNED) {
+    const kept: (Seen | null)[] = [], s = Math.min(1, most / Math.max(c.width, c.height));
+    try {
+      for await (const p of pictures(c, at.slice(n, n + TURNED).reverse())) {
+        if (!p) { kept.unshift(null); continue; }
+        try {
+          const k = canvasOf(c.width * s, c.height * s), q = [k.width / p.displayWidth, k.height / p.displayHeight];
+          p.draw(k.getContext("2d")!, 0, 0, k.width, k.height);
+          kept.unshift({ displayWidth: p.displayWidth, displayHeight: p.displayHeight, draw: (pen, x, y, w, h, ...to) => pen.drawImage(k, x * q[0], y * q[1], w * q[0], h * q[1], ...to), close: () => empty(k) });
+        } finally { p.close(); }
+      }
+      yield* kept;
+    } finally { kept.forEach((k) => k?.close()); }
+  }
+}
+
+// How the camera moved from each of these pictures to the next.
+export const shake = (c: Clip, at: number[], stop: () => boolean): Promise<Move[]> => small(c, async (pen, w, h, read) => {
+  const out: Move[] = [];
+  let last: Uint8Array | undefined;
+  for await (const p of pictures(c, at)) {
+    if (stop()) { p?.close(); break; }
+    if (p) try { p.draw(pen, 0, 0, w, h); } finally { p.close(); }
+    const g = p ? read().g : last;
+    if (last && g) out.push(g === last ? { x: 0, y: 0, turn: 0 } : moved({ g: last, w, h }, { g, w, h }));
+    last = g;
+    if (out.length % 8 === 7) await new Promise((r) => setTimeout(r, 0));
+  }
+  return out;
+});
+
 // A piece of the clip's own sound, as the decoder gives it. Times count from the clip's first picture, like the pictures.
 export async function* sounds(c: Clip, from: number, to: number): AsyncGenerator<{ buffer: AudioBuffer; at: number }> {
   if (!c.heard) return;
@@ -103,7 +141,39 @@ export async function listen(c: Clip, stop: () => boolean, onPart?: (part: numbe
   const levels: number[] = [], long = Math.min(LISTEN, c.seconds);
   let told = 0;
   for await (const b of sounds(c, 0, long)) { if (stop()) return; loudness(b.buffer.getChannelData(0), b.buffer.sampleRate, Math.max(0, b.at), levels); if (b.at > told + 10) { told = b.at; onPart?.(told / long); } }
+  c.item.levels = Array.from(levels, (v) => v ?? 0);
   c.item.speech = speech(Array.from(levels, (v) => v ?? 0)).map(([a, b]) => [a, Math.min(b, c.seconds)]);
+}
+
+// What is said in a clip, word by word: the places where somebody speaks, in pieces as long as the listener takes.
+const PIECE = 55, MOST_HEARD = 360; // seconds
+export type HearWords = (sound: Float32Array, o: { signal?: AbortSignal; onPart?: (part: number) => void }) => Promise<Word[]>;
+export function piecesOf(speech: Span[], seconds: number): Span[] {
+  const out: Span[] = [];
+  for (const [x, y] of speech) for (let a = Math.max(0, x - 0.25); a < y; ) {
+    const b = Math.min(seconds, y + 0.25), l = out[out.length - 1];
+    if (l && b - l[0] <= PIECE) { l[1] = b; break; }
+    out.push([a, Math.min(b, a + PIECE)]); a += PIECE;
+  }
+  return out;
+}
+// true when more is said than was listened to. hear: null where the words are known already; then only how the sound changes is measured.
+export async function readWords(c: Clip, hear: HearWords | null, signal: AbortSignal, onPart?: (part: number) => void): Promise<boolean> {
+  const all = piecesOf(c.item?.speech ?? [], c.seconds), some: Span[] = [];
+  for (const p of all) if (some.reduce((t, [a, b]) => t + b - a, 0) < MOST_HEARD) some.push(p);
+  if (!c.heard || !c.item || c.item.flux) return some.length < all.length;
+  const words: Word[] = [], flux: number[] = [];
+  for (const [n, [a, b]] of some.entries()) {
+    signal.throwIfAborted();
+    const off = new OfflineAudioContext(1, Math.ceil((b - a) * 16_000), 16_000);
+    for await (const s of sounds(c, a, b)) { const from = off.createBufferSource(), skip = Math.max(0, a - s.at); from.buffer = s.buffer; from.connect(off.destination); if (s.buffer.duration > skip) from.start(Math.max(0, s.at - a), skip); }
+    const sound = (await off.startRendering()).getChannelData(0);
+    changes(sound, 16_000, a, flux);
+    if (hear) words.push(...(await hear(sound, { signal, onPart: (p) => onPart?.((n + p) / some.length) })).map((w) => ({ ...w, at: w.at + a, to: w.to + a })));
+  }
+  if (hear) c.item.words = single(words);
+  c.item.flux = flux;
+  return some.length < all.length;
 }
 
 // A canvas of about 96 dots to measure on.

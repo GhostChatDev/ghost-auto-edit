@@ -8,10 +8,11 @@ type Box = { x: number; y: number; w: number; h: number };
 const back = (t: number) => { const x = clamp(t) - 1; return 1 + 2.2 * x ** 3 + 1.2 * x ** 2; }; // a little too far, then home
 const veil = (hex: string, much: number) => `${hex}${Math.round(clamp(much) * 255).toString(16).padStart(2, "0")}`;
 
-// captions: they are on, so the card stays above their place.
-export function drawCard(pen: Ink, w: number, h: number, c: Card, k: Look, t: number, left: number, captions = false) {
+// captions: they are on, so the card stays above their place. above: a face is in the middle, so the card stays over it.
+export function drawCard(pen: Ink, w: number, h: number, c: Card, k: Look, t: number, left: number, captions = false, above = false) {
   const tall = h > w * 1.5, unit = Math.min(w, h), side = Math.round(w * (tall ? 0.1 : 0.08)), gone = clamp(left / 0.18), come = (wait = 0) => soft((t - wait) / k.enter);
   const area: Box = { x: side, y: h * (tall ? 0.13 : 0.08), w: w - side * 2, h: h * (tall ? (captions ? 0.53 : 0.57) : captions ? 0.66 : 0.82) };
+  if (above && c.kind !== "words" && c.kind !== "count") Object.assign(area, { y: h * (tall ? 0.1 : 0.05), h: h * (tall ? 0.17 : 0.24) });
   const up = (s?: string) => (k.caps ? (s ?? "").toLocaleUpperCase() : (s ?? "")).trim(), font = (px: number) => { pen.font = `${k.weight} ${Math.round(px)}px ${k.font}, ${FONT}`; };
   const shine = (colour: string, px: number, much = 1) => { pen.shadowColor = k.glow ? colour : "transparent"; pen.shadowBlur = k.glow * px * much; };
   const write = (s: string, x: number, y: number, colour: string, e: number, px: number, glow = true) => { pen.globalAlpha = clamp(e) * gone; pen.fillStyle = colour; if (glow) shine(colour, px); pen.fillText(s, x, y + (1 - clamp(e)) * px * k.rise); pen.shadowBlur = 0; };

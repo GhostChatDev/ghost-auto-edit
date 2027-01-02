@@ -1,14 +1,16 @@
 // The edit plan: which moment, how long, in which order, as numbers. No picture is touched here, so the same plan can
 // drive this app and, later, HyperFrames on a computer. Tests: tests/edit-plan.test.ts
 import { apart, changed, score, type Look } from "./measure.ts";
+import type { Speed } from "./speed.ts";
 import { STYLES, type StyleId } from "./styles.ts";
+import type { Word } from "./words.ts";
 
 export type Span = [number, number];
 // speech: where in the clip somebody speaks (hear.ts), for the talking style.
-export type Item = { id: number; kind: "photo" | "video"; seconds: number; looks: Look[]; mark?: string; tiny?: number[]; speech?: Span[]; people?: number };
+export type Item = { id: number; kind: "photo" | "video"; seconds: number; looks: Look[]; mark?: string; tiny?: number[]; speech?: Span[]; people?: number; levels?: number[]; flux?: number[]; words?: Word[] }; // levels: how loud each tick is, flux: how much its sound changes; words: what is said in it (auto.ts)
 export type Drift = "in" | "out" | "left" | "right";
-// zoom: closer than the picture needs, for a talking clip. voice: another clip is heard while this one is seen.
-export type Shot = { item: number; from: number; start: number; frames: number; across: number; down: number; drift: Drift; zoom?: number; voice?: { item: number; from: number } };
+// speed: how time runs in it, its own sound rests then; steady: the shaking out of it, or not, whatever the film has. zoom: closer than the picture needs, for a talking clip. voice: another clip is heard while this one is seen.
+export type Shot = { item: number; from: number; start: number; frames: number; across: number; down: number; drift: Drift; zoom?: number; voice?: { item: number; from: number }; speed?: Speed; steady?: boolean; punch?: Span }; // punch: from and to when, in the shot, the picture comes closer
 export type Plan = { fps: number; bpm: number; frames: number; seconds: number; shots: Shot[]; hand?: true }; // hand: single shots were changed by the person
 
 const LONG = [60, 30, 15, 7.5, 3.75]; // the lengths tried, longest first
@@ -137,7 +139,7 @@ export const inOrder = (p: Plan, ids: number[]) => p.shots.every((s, n) => !n ||
 
 // How many beats a film to the person's own song has: whole bars.
 export const beatsFor = (seconds: number, bpm: number) => Math.max(4, Math.floor((seconds * bpm) / 240 + 0.02) * 4);
-export type Ask = { style: StyleId; seconds?: number; fps?: number; seed?: number; inTurn?: boolean; pace?: -1 | 0 | 1; least?: number; bpm?: number }; // bpm: of the person's own song
+export type Ask = { style: StyleId; seconds?: number; fps?: number; seed?: number; inTurn?: boolean; pace?: -1 | 0 | 1; least?: number; bpm?: number; lay?: number }; // bpm: of the person's own song. lay: how long somebody speaks in one go before another clip is laid over it
 
 // null: there isn't enough to fill even 3.75 seconds. seconds: the longest film wanted; least: what a voice-over needs.
 // With few clips a short film at the style's own speed is better than a long one that drags; only when none fits may it drag.
@@ -192,7 +194,7 @@ export function talkPlan(items: Item[], o: Ask): Plan | null {
     const from = Math.max(0, a - BREATH), to = Math.min(i.seconds, b + BREATH), parts = Math.max(1, Math.ceil((to - from) / LONGEST)), long = (to - from) / parts;
     for (let n = 0; n < parts; n++) {
       const t = from + n * long, near = [...i.looks].sort((x, y) => Math.abs(x.at - t) - Math.abs(y.at - t))[0], see = (when: number) => ({ item: i.id, from: when, across: near?.across ?? 0.5, down: near?.down ?? 0.5, ...(close ? { zoom: CLOSER } : {}) });
-      const lay = long >= OVER * 2 ? over[next] : undefined, free = lay?.kind === "video" ? Math.min(OVER, lay.seconds) : OVER;
+      const lay = long >= (o.lay ?? OVER * 2) && (!o.lay || at > 0) ? over[next] : undefined, most = Math.min(OVER, long * 0.6), free = lay?.kind === "video" ? Math.min(most, lay.seconds) : most; // with lay the film begins with the face
       if (lay && free > 1) {
         const before = (long - free) * 0.45, l = lay.looks.reduce((x, y) => (score(y) > score(x) ? y : x)), start = Math.min(Math.max(0, l.at - free / 2), Math.max(0, lay.seconds - free));
         put(see(t), before);

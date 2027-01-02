@@ -9,6 +9,7 @@ import type { Speaker, Wants } from "#src/edit/wants.ts";
 const SHAPES = [["upright", "Upright"], ["square", "Square"], ["wide", "Wide"]] as const;
 const SOUNDS = [["music", "Music"], ["both", "Music and clips"], ["clips", "Only clips"]] as const;
 const WHO = [["her", "Woman"], ["him", "Man"], ["robot", "Robot"]] as const;
+const SPEEDS = [["", "As filmed"], ["slow", "Slow motion"], ["ramp", "Speed ramps"]] as const;
 const LOUD = [["-1", "Quieter"], ["0", "Normal"], ["1", "Louder"]] as const;
 type Num = "pace" | "light" | "warm" | "colour";
 const LOOKS: { key: Num; label: string; options: [number, string][] }[] = [
@@ -51,10 +52,13 @@ export function Setup({ wants, set, hears, song }: { wants: Wants; set: (w: Part
               : <label className="btn btn-quiet ae-pick"><Music size={18} aria-hidden="true" /> {song.opening ? "Opening your song" : "Use my own song"}<input type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" disabled={song.opening} onChange={(e) => { const got = e.target.files?.[0]; e.target.value = ""; if (got) song.pick(got); }} /></label>}
             {song.wrong ? <p className="ae-wrong" role="alert">{song.wrong}</p> : <p className="muted">{song.name ? `The app finds ${song.longer ? "the best part of its first five minutes" : "its best part"} and cuts on its beat.` : "Without one the app writes the music. Use a song you made or may use."}</p>}</div>}
           {sound === "clips" ? null : <Part label="Music"><Choice label="Music" options={LOUD} value={String(wants.loud)} onChange={(v) => set({ loud: Number(v) as Wants["loud"] })} /></Part>}
+          {sound === "music" ? null : <Switch label="Take the noise out of the clips" on={wants.clean} onChange={(clean) => set({ clean })} />}
           <Switch label="Sound effects on the cuts" on={wants.effects} onChange={(effects) => set({ effects })} />
         </Group>
-        <Group title="Cuts and colours" now={wants.join === "style" && !wants.inTurn && LOOKS.every((l) => !wants[l.key]) ? "As the style" : "Changed"}>
+        <Group title="Cuts and colours" now={wants.join === "style" && !wants.inTurn && !wants.speed && !wants.steady && LOOKS.every((l) => !wants[l.key]) ? "As the style" : "Changed"}>
           <Switch label="Keep my order" on={wants.inTurn} onChange={(inTurn) => set({ inTurn })} />
+          <Switch label="Steady shaky clips" on={wants.steady} onChange={(steady) => set({ steady })} />
+          {talk ? null : <Part label="Speed"><Choice<Wants["speed"]> label="Speed" options={SPEEDS} value={wants.speed} onChange={(speed) => set({ speed })} /></Part>}
           <Field as="select" label="Between the shots" value={wants.join} onChange={(e) => set({ join: e.target.value as Wants["join"] })}><option value="style">As the style</option>{JOIN_IDS.map((j) => <option key={j} value={j}>{JOINS[j].name}</option>)}</Field>
           {LOOKS.map((l) => <Part key={l.key} label={l.label}><Choice label={l.label} options={l.options.map(([v, t]) => [String(v), t] as const)} value={String(wants[l.key])} onChange={(v) => set({ [l.key]: Number(v) })} /></Part>)}
         </Group>

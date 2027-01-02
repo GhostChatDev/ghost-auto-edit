@@ -1,5 +1,6 @@
 // What is heard in a clip, in numbers: how loud each twentieth of a second is, and from that where somebody speaks.
 // Sums only. Tests: tests/edit-sound.test.ts
+import { fft, N as SIZE } from "./clean.ts";
 import type { Span } from "./plan.ts";
 
 export const TICK = 0.05;
@@ -14,6 +15,31 @@ export function loudness(x: ArrayLike<number>, rate: number, at = 0, out: number
   }
   return out;
 }
+// How much the colour of the sound changes from tick to tick. Words change all the time (4 or so), an um stays as it is (1 or so).
+const EDGES = [100, 300, 500, 800, 1200, 1800, 2600, 3600, 5000, 7500];
+export function changes(x: Float32Array, rate: number, at = 0, out: number[] = []): number[] {
+  const hop = Math.round(rate * TICK), size = SIZE, n = Math.min(size, 2 * hop), re = new Float64Array(size), im = new Float64Array(size), first = Math.round(at / TICK);
+  let was: number[] | null = null;
+  for (let k = 0; (k + 2) * hop <= x.length; k++) {
+    const power = new Float64Array(size / 2);
+    for (const from of [k * hop, (k + 2) * hop - n]) { // a tenth of a second, in two looks
+      re.fill(0); im.fill(0);
+      for (let i = 0; i < n; i++) re[i] = x[from + i] * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (n - 1)));
+      fft(re, im);
+      for (let f = 0; f < size / 2; f++) power[f] += re[f] ** 2 + im[f] ** 2;
+    }
+    const bands = EDGES.slice(1).map((hi, b) => { let e = 0; for (let f = Math.ceil((EDGES[b] * size) / rate); f < (hi * size) / rate && f < size / 2; f++) e += power[f]; return e; }), all = bands.reduce((a, b) => a + b, 0), d = bands.map((e) => 10 * Math.log10(e + 1e-3 * all + 1e-12)), top = Math.max(...d), now = d.map((v) => v - top);
+    out[first + k] = was ? now.reduce((a, v, b) => a + Math.abs(v - was![b]), 0) / now.length : 9;
+    was = now;
+  }
+  return out;
+}
+// Short, alone and always the same: an um, not a word.
+export function hum([a, b]: Span, flux: number[]): boolean {
+  const s = flux.slice(Math.round(a / TICK) + 1, Math.round(b / TICK)).filter((v) => v !== undefined).sort((x, y) => x - y);
+  return b - a <= 0.65 && s.length >= 3 && s[s.length >> 1] < 2;
+}
+
 const db = (v: number) => 20 * Math.log10(Math.max(v, 1e-5));
 const part = (sorted: number[], p: number) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] ?? -100;
 

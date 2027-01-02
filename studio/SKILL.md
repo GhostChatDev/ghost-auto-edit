@@ -29,6 +29,20 @@ As an MCP server: `node mcp.mjs` (`AUTO_EDIT_FOLDER` is where films go).
 6. `change_film` for the weakest thing, one or two changes at a time. Look again. Two or three rounds are usual.
 7. `check_film` before you hand it over, and say what you looked at and what you could not hear.
 
+## Somebody talks: the whole edit by itself
+
+One raw clip of a person who speaks becomes a finished short: pauses, ums and failed takes out, captions word by word with the strong
+words in green, zooms on them, a title from what is said, cards for prices and numbers, music under the voice, effects, clean and steady.
+
+1. Listen: `npx hyperframes transcribe talk.mp4 --engine whisper --model base.en -d heard` writes `heard/transcript.json` (the first time it fetches the model).
+2. `make_film {"files":["talk.mp4","broll.mp4"],"transcripts":["heard/transcript.json",""],"out":"short.mp4","prompt":"Edit it for me, 45 seconds."}`.
+   Silent clips and photos are laid over long stretches by themselves.
+3. Look at its picture, and read the captions in the `.film.json` under `said`: names are often heard wrong. Give them right in `said` with `change_film`.
+4. Is the title the strongest line? `change_film {"wants":{"words":"Do you know this mistake?"}}`. Use only what is said or what the person told you: no invented numbers.
+5. More than that, such as a graphic behind the person: `to_hyperframes`, then `handbook {"read":"captions-overlay"}` and `{"parts":"..."}`.
+
+Without `transcripts` only the pauses go.
+
 ## 3D films and stories (`make_3d_film`)
 
 For people or heroes from Comet Kit this is the tool: a film in which they stand together in a place, with shadows, a moving camera and a voice.
@@ -97,6 +111,7 @@ for a thing give its preview picture as a photo.
 
 `prompts` lists ready ones; `understand` says what a sentence would do without making anything. Exact changes name the shot and the time:
 `Use clip 3 from 0:05 in shot 2.` `Shot 4 lasts 2 seconds.` `Take out shot 5.` `Shot 1 closer.` `Swap shots 2 and 3.` `Black and white.`
+Time and hands: `Shot 2 in slow motion.` `Speed ramp in shot 3.` `Play shot 2 backwards.` `Freeze shot 4.` `Steady the shaky clips.` `Remove the background noise.`
 Cards, looks and changes between shots: `Name "Ana, baker" in shot 2.` `Price "$12" for "Blue mug" in shot 3.` `Quote "Best bread" by "Ben".` `Points "Light, Strong, Dry inside".` `Countdown from 3.` `Chart "Orders" "Mon 3, Tue 5".` `Words "Made by hand" in shot 4.` `Neon look.` `Whip transitions.` `Confetti at the end.` `No cards.`
 A card goes along when its shot moves. Without a shot it goes where it fits. To change one: `Change the price in shot 3 to "$15".` `Put the quote in shot 4.` `Remove the price card in shot 3.`
 Captions come from the voice-over (`say`), or from words you give with their times (`said`): this studio does not listen to the clips.

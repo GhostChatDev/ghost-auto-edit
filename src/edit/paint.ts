@@ -64,10 +64,10 @@ export function join(pen: Pen, w: number, h: number, how: Join, before: CanvasIm
 
 // Big words: at the start over the picture, at the end over a darkened one. Clear of the buttons phones lay over a video.
 // t: seconds since they began, left: seconds until they are gone (Infinity: they stay). behind: what comes between the dark and the closing words.
-export function big(pen: Pen, w: number, h: number, words: string, style: StyleId, s: Look, t: number, left: number, closing = false, behind?: () => void) {
+export function big(pen: Pen, w: number, h: number, words: string, style: StyleId, s: Look, t: number, left: number, closing = false, behind?: () => void, above = false) {
   const own = STYLES[style].words, tall = h > w * 1.5, side = w * 0.1, room = w - side * 2, gone = clamp(left / 0.2), dressed = closing && s.name !== STYLES[style].name, middle = closing || own.place === "middle";
   const text = s.caps ? words.toLocaleUpperCase() : words, pad = s.bar && !closing ? 0.16 : 0, { rows, px } = fit(pen, text, s.weight, s.font, Math.round(Math.min(w, h) * s.size), room - Math.min(w, h) * s.size * pad * 2, 4);
-  const line = px * (pad ? 1.3 : 1.12), high = rows.length * line, top = middle ? h * (tall ? 0.45 : 0.5) - high / 2 : h * (tall ? 0.74 : 0.88) - high;
+  const line = px * (pad ? 1.3 : 1.12), high = rows.length * line, top = above && !closing ? h * (tall ? 0.15 : 0.07) : middle ? h * (tall ? 0.45 : 0.5) - high / 2 : h * (tall ? 0.74 : 0.88) - high;
   if (closing) { pen.globalAlpha = (dressed ? 0.86 : 0.62) * soft(t / 0.35); pen.fillStyle = dressed ? s.panel : "#08060e"; pen.fillRect(0, 0, w, h); pen.globalAlpha = 1; if (behind) { behind(); pen.font = `${s.weight} ${px}px ${s.font}, ${FONT}`; } } else if (!pad) {
     const g = pen.createLinearGradient(0, top - px * 2, 0, middle ? top + high + px * 2 : h), dark = `rgba(0,0,0,${(middle ? 0.42 : 0.55) * gone})`;
     g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(0.45, dark); g.addColorStop(1, middle ? "rgba(0,0,0,0)" : `rgba(0,0,0,${0.3 * gone})`);
@@ -99,6 +99,7 @@ export function caption(pen: Pen, w: number, h: number, l: Line, style: StyleId,
   // A word cut between its letters is one word in two rows: the rows are walked letter by letter.
   const lit = [...l.words].reverse().find((x) => t >= x.at), before = lit ? l.words.slice(0, l.words.indexOf(lit)).reduce((a, x) => a + x.text.replace(/\s/g, "").length, 0) : -1, after = lit ? before + lit.text.replace(/\s/g, "").length : -1;
   const bright = look === "style" ? "#ffd02e" : [s.accent, s.second].find((c) => contrast(c, "#0a0812") > 6) ?? "#ffd02e";
+  const keys = l.words.reduce<{ n: number; from: number[] }>((a, x) => { const long = x.text.replace(/\s/g, "").length; if (x.key) for (let i = 0; i < long; i++) a.from[a.n + i] = 1; a.n += long; return a; }, { n: 0, from: [] }).from, strong = look === "style" ? "#4dffa6" : bright;
   let seen = 0;
   rows.forEach((row, r) => {
     let x = (w - pen.measureText(row).width) / 2;
@@ -106,7 +107,7 @@ export function caption(pen: Pen, w: number, h: number, l: Line, style: StyleId,
     for (const word of row.split(" ")) {
       const on = seen >= before && seen < after, wide = pen.measureText(word).width, big = on ? 1 + 0.1 * (1 - soft((t - lit!.at) / 0.16)) : 1; // the word being said jumps a little
       pen.save(); pen.translate(x + wide / 2, y - px * 0.35); pen.scale(big, big);
-      pen.strokeText(word, -wide / 2, px * 0.35); pen.fillStyle = on ? bright : "#fff"; pen.fillText(word, -wide / 2, px * 0.35); pen.restore();
+      pen.strokeText(word, -wide / 2, px * 0.35); pen.fillStyle = keys[seen] ? strong : on ? bright : "#fff"; pen.fillText(word, -wide / 2, px * 0.35); pen.restore();
       seen += word.length; x += pen.measureText(word).width + space;
     }
   });

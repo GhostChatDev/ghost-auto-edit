@@ -1,4 +1,5 @@
 // The film's whole sound: music, effects, the clips' own sound and the voice-over, made and mixed on the device.
+import { cleaned } from "./clean.ts";
 import { homes, placeCards, type Placed } from "./cards.ts";
 import { mixDown, type Two } from "./mix.ts";
 import type { Stage } from "./music/band.mjs";
@@ -25,14 +26,14 @@ export function pieces(p: Plan, heard: (id: number) => boolean): { item: number;
   const out: { item: number; from: number; at: number; long: number }[] = [];
   for (const s of p.shots) {
     const src = s.voice ?? { item: s.item, from: s.from }, at = s.start / p.fps, long = s.frames / p.fps, l = out[out.length - 1];
-    if (!heard(src.item)) continue;
+    if (!heard(src.item) || (s.speed && !s.voice)) continue; // at another speed its own sound would be a growl or a squeak: it rests
     if (l && l.item === src.item && Math.abs(l.at + l.long - at) < 0.02 && Math.abs(l.from + l.long - src.from) < 0.05) l.long += long; else out.push({ ...src, at, long });
   }
   return out;
 }
 
 const SOFT = 0.03; // seconds: every piece comes and goes softly
-export async function clipSound(p: Plan, clips: Clip[], stop: () => boolean): Promise<Two | undefined> {
+export async function clipSound(p: Plan, clips: Clip[], stop: () => boolean, clean = false): Promise<Two | undefined> {
   const list = pieces(p, (id) => Boolean(clips.find((c) => c.id === id)?.heard));
   if (!list.length) return undefined;
   const off = new OfflineAudioContext(2, Math.round(p.seconds * RATE), RATE);
@@ -48,7 +49,10 @@ export async function clipSound(p: Plan, clips: Clip[], stop: () => boolean): Pr
     }
   }
   const got = await off.startRendering();
-  return { L: got.getChannelData(0), R: got.getChannelData(got.numberOfChannels > 1 ? 1 : 0) };
+  const all = { L: got.getChannelData(0), R: got.getChannelData(got.numberOfChannels > 1 ? 1 : 0) };
+  // Each clip has its own noise, so each is cleaned for itself.
+  if (clean) for (const id of new Set(list.map((x) => x.item))) { cleaned(all, list.filter((x) => x.item === id).map((x) => ({ a: Math.round(x.at * RATE), b: Math.min(all.L.length, Math.round((x.at + x.long) * RATE)) }))); await new Promise((r) => setTimeout(r, 0)); }
+  return all;
 }
 
 // Music takes the longest to work out, so it is made beside the page; where that can't be, on it.

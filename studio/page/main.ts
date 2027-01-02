@@ -93,10 +93,10 @@ const edit = {
   piece(from: number, long: number) { let s = ""; const part = bytes!.subarray(from, from + long); for (let i = 0; i < part.length; i += 32768) s += String.fromCharCode(...part.subarray(i, i + 32768)); return btoa(s); },
   // For HyperFrames: where each clip stands on the picture at the start and the end of its shot, and the whole sound as a WAV.
   async parts(a: { wants: Wants; plan: Plan; width: number; height: number }) {
-    const { plan, width, height } = a, wants = { ...a.wants, tune: tune?.id ?? "" }, own = wants.sound === "music" && wants.style !== "talk" ? undefined : await clipSound(plan, clips, () => false), { speak } = await helpers();
+    const { plan, width, height } = a, wants = { ...a.wants, tune: tune?.id ?? "" }, own = wants.sound === "music" && wants.style !== "talk" ? undefined : await clipSound(plan, clips, () => false, wants.clean), { speak } = await helpers();
     bytes = wav(await track(plan, wants, clips, own, wants.say.trim() && speak ? await speak(wants.say, wants.speaker).then((v) => (v.wave.length ? v : undefined)) : undefined, stays, cardsOf(plan, wants).placed, { tune, sounds }));
     const at = (n: number, shot: Plan["shots"][number]) => { const c = clips[shot.item - 1], m = camera(shot, n, plan.fps, c.kind === "photo", STYLES[wants.style].land), b = crop(c.width, c.height, width, height, m.across, m.down, m.zoom), s = width / b.w; return { x: round(-b.x * s), y: round(-b.y * s), scale: round(s, 5) }; };
-    return { bytes: bytes.length, places: plan.shots.map((s) => ({ width: clips[s.item - 1].width, height: clips[s.item - 1].height, kind: clips[s.item - 1].kind, at: [0, Math.min(s.frames - 1, Math.round(plan.fps * 0.3)), s.frames - 1].filter((n, i, all) => all.indexOf(n) === i).map((n) => ({ t: round(n / plan.fps, 3), ...at(n, s) })) })) };
+    return { bytes: bytes.length, places: plan.shots.map((s) => ({ width: clips[s.item - 1].width, height: clips[s.item - 1].height, kind: clips[s.item - 1].kind, at: [0, Math.min(s.frames - 1, Math.round(plan.fps * 0.3)), ...(s.punch ? [s.punch[0], s.punch[0] + 0.25, s.punch[1], s.punch[1] + 0.45].map((t) => Math.min(s.frames - 1, Math.round(t * plan.fps))) : []), s.frames - 1].sort((a, b) => a - b).filter((n, i, all) => all.indexOf(n) === i).map((n) => ({ t: round(n / plan.fps, 3), ...at(n, s) })) })) };
   },
 };
 Object.assign(window, { edit, ready: true });

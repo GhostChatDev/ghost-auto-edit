@@ -8,7 +8,7 @@ export type Kept = { remember: boolean; end: string; quick: boolean; last: Parti
 export const FRESH: Kept = { remember: true, end: "", quick: false, last: {} };
 // Each choice that is remembered, with what it may be. Words, cards and the voice-over belong to one film and are not kept.
 const MAY: Partial<Record<keyof Wants, readonly unknown[]>> = {
-  style: STYLE_IDS, look: LOOK_IDS, join: ["style", ...JOIN_IDS], shape: ["upright", "square", "wide"], seconds: LENGTHS, sound: ["music", "both", "clips"], speaker: ["her", "him", "robot"], effects: [true, false], loud: [-1, 0, 1],
+  style: STYLE_IDS, look: LOOK_IDS, join: ["style", ...JOIN_IDS], shape: ["upright", "square", "wide"], seconds: LENGTHS, sound: ["music", "both", "clips"], speaker: ["her", "him", "robot"], effects: [true, false], loud: [-1, 0, 1], steady: [true, false], clean: [true, false],
 };
 export const worth = (w: Partial<Wants>): Partial<Wants> => Object.fromEntries(Object.entries(MAY).filter(([k, ok]) => ok.includes(w[k as keyof Wants])).map(([k]) => [k, w[k as keyof Wants]]));
 export const revive = (raw: unknown): Kept => {
