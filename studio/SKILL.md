@@ -34,14 +34,14 @@ As an MCP server: `node mcp.mjs` (`AUTO_EDIT_FOLDER` is where films go).
 One raw clip of a person who speaks becomes a finished short: pauses, ums and failed takes out, captions word by word with the strong
 words in green, zooms on them, a title from what is said, cards for prices and numbers, music under the voice, effects, clean and steady.
 
-1. Listen: `npx hyperframes transcribe talk.mp4 --engine whisper --model base.en -d heard` writes `heard/transcript.json` (the first time it fetches the model).
-2. `make_film {"files":["talk.mp4","broll.mp4"],"transcripts":["heard/transcript.json",""],"out":"short.mp4","prompt":"Edit it for me, 45 seconds."}`.
+1. `listen {"file":"talk.mp4"}` shows what is said, word by word. The first time it fetches the listener (64 MB, free); it works on this computer and sends nothing.
+2. `make_film {"files":["talk.mp4","broll.mp4"],"out":"short.mp4","prompt":"Edit it for me, 45 seconds."}`. It listens by itself.
    Silent clips and photos are laid over long stretches by themselves.
 3. Look at its picture, and read the captions in the `.film.json` under `said`: names are often heard wrong. Give them right in `said` with `change_film`.
 4. Is the title the strongest line? `change_film {"wants":{"words":"Do you know this mistake?"}}`. Use only what is said or what the person told you: no invented numbers.
 5. More than that, such as a graphic behind the person: `to_hyperframes`, then `handbook {"read":"captions-overlay"}` and `{"parts":"..."}`.
 
-Without `transcripts` only the pauses go.
+If the answer says nothing could be listened to, only the pauses are cut: tell the person so. Words you know better go in as `transcripts` (`listen` with `out` writes such a file).
 
 ## 3D films and stories (`make_3d_film`)
 

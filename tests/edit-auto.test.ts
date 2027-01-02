@@ -4,8 +4,7 @@ import assert from "node:assert/strict";
 import { hook, kept, marked, onSound, ours, ownCards, placed, punched, said2cards, single, spansOf, tidy, whole } from "../src/edit/auto.ts";
 import { ask } from "../src/edit/ask.ts";
 import { camera } from "../src/edit/frame.ts";
-import { changes, hum } from "../src/edit/hear.ts";
-import { piecesOf } from "../src/edit/open.ts";
+import { changes, hum, piecesOf } from "../src/edit/hear.ts";
 import { makePlan, type Item } from "../src/edit/plan.ts";
 import { captionLines, type Word } from "../src/edit/words.ts";
 

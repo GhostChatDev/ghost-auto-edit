@@ -40,6 +40,12 @@ export async function playable(file, signal) {
   try { await run('ffmpeg', ['-v', 'error', '-y', '-i', file, '-vn', '-t', '300', '-ac', '2', '-ar', '44100', part], signal); renameSync(part, to); return to; } catch { rmSync(part, { force: true }); return file; }
 }
 
+/** The sound of a file as numbers, one channel, 16000 a second; empty when it has none. */
+export const numbers = (file, seconds, signal) => new Promise((ok, no) => execFile(program('ffmpeg'), ['-v', 'error', '-i', file, '-map', '0:a:0?', '-t', String(seconds), '-ac', '1', '-ar', '16000', '-f', 'f32le', '-'], { signal, maxBuffer: 1 << 28, encoding: 'buffer' }, (e, out, err) => {
+  if (e && !/does not contain any stream|matches no streams/.test(String(err))) return no(new Error(String(err || e.message).trim().split('\n').pop()));
+  ok(new Float32Array(out.buffer.slice(out.byteOffset, out.byteOffset + (out.length & ~3))));
+}));
+
 /** The film with AAC sound, in the place of the one with Opus. The picture is copied as it is. */
 export async function withAac(file, signal) {
   const part = `${file}.part.mp4`;
