@@ -28,12 +28,12 @@ async function fetched(progress, signal) {
   return folder;
 }
 
-/** The words of a clip, [] when nobody speaks; more: it is longer than what is listened to. Kept for the next time. */
-export async function wordsOf(file, { progress = () => {}, signal } = {}) {
-  if (!hasFfmpeg()) throw new Error('ffmpeg is needed to listen, and it is not on this computer');
+/** The words of a clip, [] when nobody speaks; more: it is longer than what is listened to. Kept for the next time.
+ * engine: gives the sound as numbers where there is no ffmpeg. */
+export async function wordsOf(file, { progress = () => {}, signal, engine } = {}) {
   const folder = await (there ??= fetched(progress, signal).catch((e) => { there = undefined; throw e; })), s = statSync(file), to = join(folder, 'heard', `${sum(`${file}|${s.size}|${s.mtimeMs}`).slice(0, 24)}.json`);
   if (existsSync(to)) return JSON.parse(readFileSync(to, 'utf8'));
-  const sound = await numbers(file, MOST + 1, signal), more = sound.length > MOST * 16_000;
+  const sound = await (hasFfmpeg() ? numbers(file, MOST + 1, signal) : engine(file, MOST + 1)), more = sound.length > MOST * 16_000;
   const words = await listen(folder, sound.subarray(0, MOST * 16_000), (p) => { signal?.throwIfAborted(); progress(`listening, ${Math.round(p * 100)}%`); }), out = { words, more };
   mkdirSync(join(folder, 'heard'), { recursive: true, mode: 0o700 }); writeFileSync(`${to}.${process.pid}`, JSON.stringify(out)); renameSync(`${to}.${process.pid}`, to);
   return out;

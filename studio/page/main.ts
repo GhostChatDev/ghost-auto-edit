@@ -9,7 +9,7 @@ import { make, study, type Film } from "#src/edit/make.ts";
 import { score } from "#src/edit/measure.ts";
 import { openSong } from "#src/edit/open-song.ts";
 import type { Sound, Tune } from "#src/edit/own-song.ts";
-import { isBad, open, pictures, still, type Clip } from "#src/edit/open.ts";
+import { mono, isBad, open, pictures, still, type Clip } from "#src/edit/open.ts";
 import type { Plan } from "#src/edit/plan.ts";
 import { STYLES } from "#src/edit/styles.ts";
 import { cardsOf, clipSound, track } from "#src/edit/track.ts";
@@ -56,6 +56,8 @@ const edit = {
     }
     return out;
   },
+  // The sound of the first clip for the listener, where there is no ffmpeg; take it with piece().
+  async numbers(most: number) { const c = clips[0], x = c.heard ? await mono(c, 0, Math.min(c.seconds, most)) : new Float32Array(0); bytes = new Uint8Array(x.buffer, x.byteOffset, x.byteLength); return bytes.length; },
   async study() {
     await study(clips, { talk: true, signal: stays, onPart: (p) => tell(`looking at the clips, ${Math.round(p * 100)}%`) });
     const cells: { src: string; says: string }[] = [], out = [];

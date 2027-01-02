@@ -48,7 +48,7 @@ const wordsIn = (f) => { if (!f) return null; const p = resolve(f); if (!existsS
 const SOUNDLESS = /\.(glb|jpe?g|png|webp|gif|avif|heic|bmp)$/i;
 async function listened(list, ctx) {
   const out = [], notes = [];
-  for (const f of list) try { out.push(SOUNDLESS.test(f) ? null : (await wordsOf(f, ctx)).words); } catch (e) {
+  for (const f of list) try { out.push(SOUNDLESS.test(f) ? null : (await hearing(f, ctx)).words); } catch (e) {
     ctx.signal?.throwIfAborted();
     return { notes: [`Nothing could be listened to: ${e.message}. So only the pauses are cut out, without captions or a title from what is said. Tell the person so.`] };
   }
@@ -129,7 +129,10 @@ async function withClips(files, ctx, job, { sound = {}, ...rest } = {}) {
   }
   try { const bad = seen.find((c) => c.bad); if (bad) no(`Clip ${bad.clip} (${basename(files[bad.clip - 1])}): ${bad.bad}`); return await job(page, seen.map((c, i) => ({ ...c, name: basename(files[i]) }))); } finally { await page.close(); }
 }
-async function take(page, size, to) { const parts = [], step = 6_000_000; for (let at = 0; at < size; at += step) parts.push(Buffer.from(await page.run('piece', at, step), 'base64')); mkdirSync(dirname(to), { recursive: true }); writeFileSync(to, Buffer.concat(parts)); }
+async function bytesOf(page, size) { const parts = [], step = 6_000_000; for (let at = 0; at < size; at += step) parts.push(Buffer.from(await page.run('piece', at, step), 'base64')); return Buffer.concat(parts); }
+// Listening, also without ffmpeg: then the engine takes the sound out of the clip.
+const hearing = (f, ctx) => wordsOf(f, { ...ctx, engine: (file, most) => withClips([file], ctx, async (page) => { const b = await bytesOf(page, await page.run('numbers', most)); return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); }) });
+async function take(page, size, to) { const all = await bytesOf(page, size); mkdirSync(dirname(to), { recursive: true }); writeFileSync(to, all); }
 
 async function film(files, to, want, ctx, extra = {}) {
   const t = Date.now(), out = join(dirname(to), `.${basename(to, extname(to))}.${process.pid}.${randomUUID().slice(0, 8)}.part.mp4`); // takes its name when it is whole: a film that is there stays until then
@@ -170,7 +173,7 @@ export const TOOLS = [
   { name: 'listen', long: true, says: 'Writes down what is said in a clip or a recording, word by word with its times, on this computer and for free: up to the first 6 minutes, in the language that is spoken. Read it to know a clip before you cut it. Names are often heard wrong.',
     args: { type: 'object', additionalProperties: false, required: ['file'], properties: { file: str('The clip or recording'), out: str('Where the words go as JSON, to put some right and give them to make_film as `transcripts`') } },
     run: async ({ file, out }, ctx) => { const f = resolve(file); if (!existsSync(f)) no(`The file is not there: ${file}`); const to = out && resolve(out); if (to && (!/\.json$/i.test(to) || to === f)) no('`out` must be a new .json file.');
-      const { words, more } = await wordsOf(f, ctx); if (!words.length) return { text: 'Nobody speaks in it, or too softly.' };
+      const { words, more } = await hearing(f, ctx); if (!words.length) return { text: 'Nobody speaks in it, or too softly.' };
       if (to) { mkdirSync(dirname(to), { recursive: true }); writeFileSync(to, JSON.stringify(words.map((w) => ({ start: w.at, end: w.to, text: w.text })), null, 1)); }
       const rows = []; for (const w of words) { const l = rows.at(-1); if (l && w.at - l.to < 0.7 && l.text.length < 90) { l.text += ` ${w.text}`; l.to = w.to; } else rows.push({ ...w }); }
       return { text: [...rows.map((r) => `${s1(r.at)}: ${r.text}`), ...(more ? ['Mind: it is longer than 6 minutes; only these were listened to.'] : []), ...(to ? [`Written to ${to}`] : [])].join('\n') }; } },

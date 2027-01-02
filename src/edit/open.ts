@@ -148,6 +148,12 @@ export async function listen(c: Clip, stop: () => boolean, onPart?: (part: numbe
 // What is said in a clip, word by word: the places where somebody speaks, in pieces as long as the listener takes.
 const MOST_HEARD = 360; // seconds
 export type HearWords = (sound: Float32Array, o: { signal?: AbortSignal; onPart?: (part: number) => void }) => Promise<Word[]>;
+// The sound of a clip as the listener takes it: one channel, 16000 numbers a second.
+export async function mono(c: Clip, a: number, b: number): Promise<Float32Array> {
+  const off = new OfflineAudioContext(1, Math.ceil((b - a) * 16_000), 16_000);
+  for await (const s of sounds(c, a, b)) { const from = off.createBufferSource(), skip = Math.max(0, a - s.at); from.buffer = s.buffer; from.connect(off.destination); if (s.buffer.duration > skip) from.start(Math.max(0, s.at - a), skip); }
+  return (await off.startRendering()).getChannelData(0);
+}
 // true when more is said than was listened to. hear: null where the words are known already; then only how the sound changes is measured.
 export async function readWords(c: Clip, hear: HearWords | null, signal: AbortSignal, onPart?: (part: number) => void): Promise<boolean> {
   const all = piecesOf(c.item?.speech ?? [], c.seconds), some: Span[] = [];
@@ -156,9 +162,7 @@ export async function readWords(c: Clip, hear: HearWords | null, signal: AbortSi
   const words: Word[] = [], flux: number[] = [];
   for (const [n, [a, b]] of some.entries()) {
     signal.throwIfAborted();
-    const off = new OfflineAudioContext(1, Math.ceil((b - a) * 16_000), 16_000);
-    for await (const s of sounds(c, a, b)) { const from = off.createBufferSource(), skip = Math.max(0, a - s.at); from.buffer = s.buffer; from.connect(off.destination); if (s.buffer.duration > skip) from.start(Math.max(0, s.at - a), skip); }
-    const sound = (await off.startRendering()).getChannelData(0);
+    const sound = await mono(c, a, b);
     changes(sound, 16_000, a, flux);
     if (hear) words.push(...(await hear(sound, { signal, onPart: (p) => onPart?.((n + p) / some.length) })).map((w) => ({ ...w, at: w.at + a, to: w.to + a })));
   }
