@@ -3,6 +3,7 @@ import { Choice, Field, Switch } from "#src/components/parts.tsx";
 import { lookOf, LOOK_IDS, LOOKS as LOOKS_BY, type LookId } from "#src/edit/looks.ts";
 import { JOIN_IDS, JOINS, LENGTHS, STYLE_IDS, STYLES } from "#src/edit/styles.ts";
 import { Cards } from "./Cards.tsx";
+import { HOW_IDS, HOWS, PLACES, type How, type Place } from "#src/edit/two.ts";
 import type { Speaker, Wants } from "#src/edit/wants.ts";
 
 // Everything a film can be told by hand. The prompt box sets the same things, so what it did can be seen here.
@@ -20,7 +21,7 @@ const LOOKS: { key: Num; label: string; options: [number, string][] }[] = [
 ];
 
 export type Song = { name: string; longer: boolean; opening: boolean; wrong: string; pick: (f: File) => void; drop: () => void };
-export function Setup({ wants, set, hears, song }: { wants: Wants; set: (w: Partial<Wants>) => void; hears: boolean; song: Song }) {
+export function Setup({ wants, set, hears, song, clips }: { clips: number; wants: Wants; set: (w: Partial<Wants>) => void; hears: boolean; song: Song }) {
   const talk = wants.style === "talk", sound = talk && wants.sound === "music" ? "both" : wants.sound;
   return (
     <div className="ae-setup">
@@ -55,6 +56,12 @@ export function Setup({ wants, set, hears, song }: { wants: Wants; set: (w: Part
           {sound === "music" ? null : <Switch label="Take the noise out of the clips" on={wants.clean} onChange={(clean) => set({ clean })} />}
           <Switch label="Sound effects on the cuts" on={wants.effects} onChange={(effects) => set({ effects })} />
         </Group>
+        {clips > 1 ? <Group title="Two clips in one picture" now={wants.pair ? HOWS[wants.pair.how] : "No"}>
+          <Field as="select" label="How" value={wants.pair?.how ?? ""} onChange={(e) => set({ pair: e.target.value ? { with: 2, clip: 0, ...wants.pair, how: e.target.value as How } : null })}><option value="">One clip at a time</option>{HOW_IDS.map((h) => <option key={h} value={h}>{HOWS[h]}</option>)}</Field>
+          {wants.pair ? <Field as="select" label={wants.pair.how === "behind" ? "Clip behind the person" : "Second clip"} value={wants.pair.with} onChange={(e) => set({ pair: { ...wants.pair!, with: Number(e.target.value), clip: 0 } })}>{Array.from({ length: clips }, (_, i) => <option key={i} value={i + 1}>Clip {i + 1}</option>)}</Field> : null}
+          {wants.pair?.how === "corner" ? <Field as="select" label="Corner" value={wants.pair.place ?? ""} onChange={(e) => set({ pair: { ...wants.pair!, place: (e.target.value || undefined) as Place | undefined } })}><option value="">Where it fits</option>{PLACES.map((p) => <option key={p} value={p}>{p[0].toUpperCase() + p.slice(1)}</option>)}</Field> : null}
+          <p className="muted">{wants.pair?.how === "behind" ? "The person must be filmed before a green or blue screen." : "The second clip is seen together with the others, not as a shot of its own."}</p>
+        </Group> : null}
         <Group title="Cuts and colours" now={wants.join === "style" && !wants.inTurn && !wants.speed && !wants.steady && LOOKS.every((l) => !wants[l.key]) ? "As the style" : "Changed"}>
           <Switch label="Keep my order" on={wants.inTurn} onChange={(inTurn) => set({ inTurn })} />
           <Switch label="Steady shaky clips" on={wants.steady} onChange={(steady) => set({ steady })} />

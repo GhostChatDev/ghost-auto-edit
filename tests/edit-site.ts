@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { chromium, type Browser, type Page } from "playwright";
 
-const start = async (): Promise<Browser | null> => {
+export const start = async (): Promise<Browser | null> => {
   for (const way of [{}, { channel: "chrome" }]) try { return await chromium.launch(way); } catch { /* try the next one */ }
   return null;
 };

@@ -16,7 +16,7 @@ export type Done = { url: string; film: Film; result: Result; quick: boolean; me
 export type At = { kind: "pick" } | { kind: "work"; step: Step; part: number; old: Done | null } | ({ kind: "done" } & Done);
 type Mended = { words: Word[]; plan: Plan; say: string; long?: number }; // captions put right by hand, the cut they belong to, and the voice-over they write down
 type Held = Done & { draft: Plan | null; lines: Word[] | null; cards: Card[]; end: string }; // the film while the clips are looked at again, with what was still waiting
-const CUT: (keyof Wants)[] = ["auto", "style", "seconds", "pace", "speed", "inTurn", "out", "seed"]; // these cut the film anew; the rest leaves the shots as they are
+const CUT: (keyof Wants)[] = ["auto", "style", "seconds", "pace", "speed", "inTurn", "out", "pair", "seed"]; // these cut the film anew; the rest leaves the shots as they are
 const song = (w: Wants) => (w.sound === "clips" ? "" : w.tune); // the person's own song, where it is heard: the cuts fall on its beat
 const SAID: (keyof Wants)[] = ["say", "speaker", "sound", "style"];
 const same = (a: Wants, b: Wants, keys: (keyof Wants)[]) => keys.every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k]));
@@ -83,7 +83,7 @@ export function useFilm(clips: Clip[], start: () => Wants, quick: boolean, tunes
     setWrong(""); setDraft(got.plan); set({ cards: moveCards(wants.cards, got.now) });
     return Math.min(follow, got.plan.shots.length - 1);
   };
-  const whole = <T extends Done>(d: T | null) => (d && d.film.plan.shots.every((s) => clips.some((c) => c.id === s.item)) ? d : null); // all its clips are still there, so it can be changed too
+  const whole = <T extends Done>(d: T | null) => (d && d.film.plan.shots.every((s) => [s.item, ...(s.two ? [s.two.item] : [])].every((id) => clips.some((c) => c.id === id))) ? d : null); // all its clips are still there, so it can be changed too
   const newer = Boolean(held && !same(wants, { ...held.film.wants, cards: held.cards, end: held.end }, Object.keys(wants) as (keyof Wants)[])); // something else was chosen since
   const waiting = Boolean(done && !same(wants, done.film.wants, ["cards", "end"]));
   return {
@@ -98,6 +98,6 @@ export function useFilm(clips: Clip[], start: () => Wants, quick: boolean, tunes
     // Out of this film and back to the start: what was being made stops, and nothing of it stays.
     leave: () => { control.current?.abort(); gone.current++; urls.current.forEach((u) => URL.revokeObjectURL(u)); urls.current = []; forgetAll(); setBefore(null); setHeld(null); setLater(null); setWrong(""); setWants(start()); setAt({ kind: "pick" }); },
     // A clip was taken out: every number after it goes down by one, also in the film that waits. after: the new number, 0 for the one that went.
-    renumber: (after: (n: number) => number) => { const fix = (w: Wants): Wants => ({ ...w, out: w.out.map(after).filter(Boolean), open: after(w.open), close: after(w.close) }); const film = <T extends Done>(d: T | null) => d && { ...d, film: { ...d.film, wants: fix(d.film.wants) } }; setWants(fix); setHeld(film); setBefore(film); },
+    renumber: (after: (n: number) => number) => { const fix = (w: Wants): Wants => ({ ...w, out: w.out.map(after).filter(Boolean), open: after(w.open), close: after(w.close), pair: w.pair && after(w.pair.with) && (!w.pair.clip || after(w.pair.clip)) ? { ...w.pair, with: after(w.pair.with), clip: after(w.pair.clip) } : null }); const film = <T extends Done>(d: T | null) => d && { ...d, film: { ...d.film, wants: fix(d.film.wants) } }; setWants(fix); setHeld(film); setBefore(film); },
   };
 }

@@ -5,6 +5,7 @@ import { crop } from "./frame.ts";
 import { changes, loudness, piecesOf, speech } from "./hear.ts";
 import { grey, look, mark, often, score, times, tiny } from "./measure.ts";
 import type { Item, Span } from "./plan.ts";
+import { screenIn, screenOf, type Colour } from "./screen.ts";
 import { moved, type Move } from "./steady.ts";
 import type { Word } from "./words.ts";
 
@@ -25,7 +26,7 @@ export const isBad = (c: Clip | Bad): c is Bad => "why" in c;
 export const PAPER = "#f3f1f7";
 export const paper = (pen: Pen, w: number, h: number) => { pen.fillStyle = PAPER; pen.fillRect(0, 0, w, h); };
 const canvasOf = (w: number, h: number) => Object.assign(document.createElement("canvas"), { width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h)) });
-const empty = (c: HTMLCanvasElement) => { c.width = c.height = 0; }; // gives an iPhone its memory back at once
+export const empty = (c: HTMLCanvasElement) => { c.width = c.height = 0; }; // gives an iPhone its memory back at once
 const SHORTEST = 1;
 const isPhoto = (f: File) => f.type.startsWith("image/") || /\.(jpe?g|png|webp|gif|heic|heif|avif)$/i.test(f.name);
 
@@ -56,7 +57,7 @@ async function openPhoto(f: File, id: number): Promise<Clip> {
   const p = await whole(), { width, height } = p;
   try {
     const clip: Clip = { id, name: f.name, kind: "photo", width, height, seconds: 0, about: `photo ${width}x${height}`, thumb: thumb(width, height, (pen, w, h) => pen.drawImage(p, 0, 0, w, h)), load, close: () => {} };
-    small(clip, (pen, w, h, read) => { pen.drawImage(p, 0, 0, w, h); const { rgba, g } = read(); clip.item = { id, kind: "photo", seconds: 0, looks: [look(g, w, h)], mark: mark(g, w, h), tiny: tiny(rgba, w, h) }; });
+    small(clip, (pen, w, h, read) => { pen.drawImage(p, 0, 0, w, h); const { rgba, g } = read(); clip.item = { id, kind: "photo", seconds: 0, looks: [look(g, w, h)], screen: screenOf(rgba, w, h) ?? undefined, mark: mark(g, w, h), tiny: tiny(rgba, w, h) }; });
     return clip;
   } finally { p.close(); }
 }
@@ -194,7 +195,7 @@ async function atKeys(c: Clip, at: number[]): Promise<number[]> {
 // Once for each clip: another version doesn't look at everything again. clips: how many there are.
 export async function measure(c: Clip, stop: () => boolean, clips = 1, onPart?: (part: number) => void): Promise<Item> {
   if (c.item) return c.item;
-  const item: Item = { id: c.id, kind: c.kind, seconds: c.seconds, looks: [] };
+  const item: Item = { id: c.id, kind: c.kind, seconds: c.seconds, looks: [] }, behind: (Colour | null)[] = [];
   // Movement is measured between two pictures a fifteenth of a second apart, so a slow and a long clip are judged alike.
   const at = await atKeys(c, times(c.seconds, often(c.seconds, clips))), pairs = at.flatMap((t) => [Math.max(0, t - 1 / 15), t]);
   await small(c, async (pen, w, h, read) => {
@@ -203,11 +204,12 @@ export async function measure(c: Clip, stop: () => boolean, clips = 1, onPart?: 
       if (stop()) { p?.close(); return; }
       if (p) {
         try { p.draw(pen, 0, 0, w, h); } finally { p.close(); }
-        const { g } = read();
-        if (n % 2) item.looks.push(look(g, w, h, at[(n - 1) / 2], before)); else before = g;
+        const { g, rgba } = read();
+        if (n % 2) { item.looks.push(look(g, w, h, at[(n - 1) / 2], before)); behind.push(screenOf(rgba, w, h)); } else before = g;
       }
       if (++n % 8 === 0) onPart?.(n / pairs.length);
     }
+    item.screen = screenIn(behind);
     c.item = item;
   });
   return item;

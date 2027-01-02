@@ -4,6 +4,7 @@ import type { Card, CardKind } from "./cards.ts";
 import type { Shape } from "./frame.ts";
 import type { LookId } from "./looks.ts";
 import type { Join, StyleId } from "./styles.ts";
+import type { Pair } from "./two.ts";
 
 export type Speaker = "her" | "him" | "robot";
 export type Wants = {
@@ -22,11 +23,12 @@ export type Wants = {
   inTurn: boolean; // the clips come in the order they were picked
   light: number; warm: number; colour: number; // -1 to 1, 0 is as the style has it; colour -1 is black and white
   out: number[]; open: number; close: number; // clips that stay out, and the one that opens or ends the film (0: the best), counted from 1
+  pair: Pair | null; // two clips in one picture, through the whole film
   tune: string; // the person's own song in the place of ours, by its id; "": ours
   song: number; // another number, another song for the same cut, or another part of the person's own
   seed: number; // another number, another version
 };
-export const WANTS: Wants = { auto: false, style: "promo", shape: "upright", seconds: 15, words: "", end: "", look: "style", join: "style", cards: [], confetti: false, say: "", speaker: "her", sound: "music", effects: true, captions: false, loud: 0, pace: 0, speed: "", steady: false, clean: false, inTurn: false, light: 0, warm: 0, colour: 0, out: [], open: 0, close: 0, tune: "", song: 0, seed: 1 };
+export const WANTS: Wants = { auto: false, style: "promo", shape: "upright", seconds: 15, words: "", end: "", look: "style", join: "style", cards: [], confetti: false, say: "", speaker: "her", sound: "music", effects: true, captions: false, loud: 0, pace: 0, speed: "", steady: false, clean: false, inTurn: false, light: 0, warm: 0, colour: 0, out: [], open: 0, close: 0, pair: null, tune: "", song: 0, seed: 1 };
 // What a sentence does to the cards that are there. gone: these go (no kind: all of that shot). to: to another shot. set: other words on them, or a new one when there is none.
 export type ForCards = { gone: { kind?: CardKind; shot?: number }[]; to: { kind: CardKind; shot: number }[]; set: { card: Omit<Card, "shot">; shot?: number }[] };
 // What a sentence asked for, laid over what was wanted before. Cards are added to those that are there; the same kind in the same shot takes its place, and there is one countdown.

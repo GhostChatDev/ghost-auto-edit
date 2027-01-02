@@ -66,7 +66,7 @@ const edit = {
       for (const l of looks) if (best.length < 5 && best.every((b) => Math.abs(b.at - l.at) > Math.max(0.8, c.seconds / 12))) best.push(l);
       best.sort((a, b) => a.at - b.at);
       for (let i = 0; i < 5; i++) cells.push(c.kind === "photo" ? { src: i ? "" : c.thumb, says: i ? "" : `clip ${n + 1}, photo` } : best[i] ? { src: await still(c, best[i].at, 360), says: `clip ${n + 1} at ${best[i].at.toFixed(1)} s, ${Math.round(score(best[i]) * 100)}` } : { src: "", says: "" });
-      out.push({ clip: n + 1, light: round(looks.reduce((a, l) => a + l.light, 0) / looks.length), best: best.map((l) => ({ at: round(l.at, 1), points: Math.round(score(l) * 100) })), speech: (c.item!.speech ?? []).map(([a, b]) => [round(a, 1), round(b, 1)]) });
+      out.push({ clip: n + 1, light: round(looks.reduce((a, l) => a + l.light, 0) / looks.length), best: best.map((l) => ({ at: round(l.at, 1), points: Math.round(score(l) * 100) })), ...(c.item!.screen ? { screen: true } : {}), speech: (c.item!.speech ?? []).map(([a, b]) => [round(a, 1), round(b, 1)]) });
     }
     return { clips: out, sheet: await sheet(cells, 5, 220, 0.9) };
   },

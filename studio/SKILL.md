@@ -147,6 +147,7 @@ for a thing give its preview picture as a photo.
 `prompts` lists ready ones; `understand` says what a sentence would do without making anything. Exact changes name the shot and the time:
 `Use clip 3 from 0:05 in shot 2.` `Shot 4 lasts 2 seconds.` `Take out shot 5.` `Shot 1 closer.` `Swap shots 2 and 3.` `Black and white.`
 Time and hands: `Shot 2 in slow motion.` `Speed ramp in shot 3.` `Play shot 2 backwards.` `Freeze shot 4.` `Steady the shaky clips.` `Remove the background noise.`
+Two clips in one picture: `Clips 1 and 2 side by side.` `Clip 2 in the top right corner.` `Clip 3 behind me.` (green or blue screen; the look at the clips says which has one) `Split shot 2 with clip 3.` `Clip 2 in the corner of shot 3.` `Clip 3 behind shot 1.` `Only one clip in shot 2.`
 Cards, looks and changes between shots: `Name "Ana, baker" in shot 2.` `Price "$12" for "Blue mug" in shot 3.` `Quote "Best bread" by "Ben".` `Points "Light, Strong, Dry inside".` `Countdown from 3.` `Chart "Orders" "Mon 3, Tue 5".` `Words "Made by hand" in shot 4.` `Neon look.` `Whip transitions.` `Confetti at the end.` `No cards.`
 A card goes along when its shot moves. Without a shot it goes where it fits. To change one: `Change the price in shot 3 to "$15".` `Put the quote in shot 4.` `Remove the price card in shot 3.`
 Captions come from the voice-over (`say`), or from words you give with their times (`said`): this studio does not listen to the clips.

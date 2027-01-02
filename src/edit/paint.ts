@@ -1,6 +1,7 @@
 // Draws on the film's picture: even light, the style's colours, how one shot becomes the next, and all words.
 import { clamp, fit, FONT, soft } from "./letters.ts";
 import { contrast, lookOf, type Look, type LookId } from "./looks.ts";
+import type { Box } from "./frame.ts";
 import type { Pen } from "./open.ts";
 import { JOINS, STYLES, type Join, type StyleId } from "./styles.ts";
 import type { Wants } from "./wants.ts";
@@ -64,10 +65,16 @@ export function join(pen: Pen, w: number, h: number, how: Join, before: CanvasIm
 
 // Big words: at the start over the picture, at the end over a darkened one. Clear of the buttons phones lay over a video.
 // t: seconds since they began, left: seconds until they are gone (Infinity: they stay). behind: what comes between the dark and the closing words.
-export function big(pen: Pen, w: number, h: number, words: string, style: StyleId, s: Look, t: number, left: number, closing = false, behind?: () => void, above = false) {
-  const own = STYLES[style].words, tall = h > w * 1.5, side = w * 0.1, room = w - side * 2, gone = clamp(left / 0.2), dressed = closing && s.name !== STYLES[style].name, middle = closing || own.place === "middle";
-  const text = s.caps ? words.toLocaleUpperCase() : words, pad = s.bar && !closing ? 0.16 : 0, { rows, px } = fit(pen, text, s.weight, s.font, Math.round(Math.min(w, h) * s.size), room - Math.min(w, h) * s.size * pad * 2, 4);
+export function big(pen: Pen, w: number, h: number, words: string, style: StyleId, s: Look, t: number, left: number, closing = false, behind?: () => void, above = false, corner?: Box) {
+  const own = STYLES[style].words, tall = h > w * 1.5, gone = clamp(left / 0.2), dressed = closing && s.name !== STYLES[style].name, middle = closing || own.place === "middle";
+  const text = s.caps ? words.toLocaleUpperCase() : words, pad = s.bar && !closing ? 0.16 : 0, laid = (side: number, room: number) => {
+  const { rows, px } = fit(pen, text, s.weight, s.font, Math.round(Math.min(w, h) * s.size), room - Math.min(w, h) * s.size * pad * 2, 4);
   const line = px * (pad ? 1.3 : 1.12), high = rows.length * line, top = above && !closing ? h * (tall ? 0.15 : 0.07) : middle ? h * (tall ? 0.45 : 0.5) - high / 2 : h * (tall ? 0.74 : 0.88) - high;
+  return { side, room, rows, px, line, high, top };
+  };
+  let at = laid(w * 0.1, w * 0.8);
+  if (corner && !closing && at.top < corner.y + corner.h && at.top + at.high > corner.y) { const gap = w * 0.04, left = corner.x + corner.w / 2 < w / 2, from = left ? corner.x + corner.w + gap : w * 0.06; at = laid(from, (left ? w * 0.94 : corner.x - gap) - from); } // beside the picture in the corner, not over it
+  const { side, room, rows, px, line, high, top } = at;
   if (closing) { pen.globalAlpha = (dressed ? 0.86 : 0.62) * soft(t / 0.35); pen.fillStyle = dressed ? s.panel : "#08060e"; pen.fillRect(0, 0, w, h); pen.globalAlpha = 1; if (behind) { behind(); pen.font = `${s.weight} ${px}px ${s.font}, ${FONT}`; } } else if (!pad) {
     const g = pen.createLinearGradient(0, top - px * 2, 0, middle ? top + high + px * 2 : h), dark = `rgba(0,0,0,${(middle ? 0.42 : 0.55) * gone})`;
     g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(0.45, dark); g.addColorStop(1, middle ? "rgba(0,0,0,0)" : `rgba(0,0,0,${0.3 * gone})`);
@@ -78,7 +85,7 @@ export function big(pen: Pen, w: number, h: number, words: string, style: StyleI
   let n = 0;
   rows.forEach((row, r) => {
     const wide = pen.measureText(row).width, y = top + (r + (pad ? 0.9 : 0.8)) * line;
-    let x = middle ? (w - wide) / 2 : side + px * pad;
+    let x = middle ? side + (room - wide) / 2 : side + px * pad;
     if (pad) { const e = soft((t - 0.06 - r * s.step) / s.enter); pen.globalAlpha = gone; pen.fillStyle = s.bar!; const from = Math.round(top + r * line); pen.fillRect(Math.round(x - px * pad), from, (wide + px * pad * 2) * e, Math.round(top + (r + 1) * line) - from); } // whole dots, or a hairline shows between two rows
     for (const word of row.split(" ")) {
       const e = soft((t - 0.1 - n++ * s.step) / s.enter);
