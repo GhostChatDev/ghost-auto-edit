@@ -106,8 +106,8 @@ export function ask(sentence: string): Asked {
 
   // Words in quotes: who says or shows them is the word before.
   on(`(?:voice ?-?over|narrat(?:e|ion|or)|say(?:s|ing)?|speak|read(?: out)?)(?: (?:the|with|that|words|text|aloud|this))*:? ${Q}`, (m) => want({ say: held[+m[1]] }, `Voice-over: “${held[+m[1]]}”`));
-  on(`(?:(?:add|put|write|and|then) )?(?:end(?:ing|s)?|clos(?:e|ing)|finish|outro|last)(?: (?:it|words?|text|title|card|with|on|the|words|saying))*:? ${Q}|${Q} at the end`, (m) => { const t = held[+(m[1] || m[2])]; want({ end: t }, `At the end: “${t}”`); });
-  on(`(?:(?:add|put|write|with|show|change) )?(?:the )?(?:title|words?|text|headline|start(?:s|ing)?|opening|intro|caption)(?: (?:it|words?|text|title|card|with|on|at|to|the|start|saying|that says))*:? ${Q}|${Q} at the (?:start|beginning)`, (m) => { const t = held[+(m[1] || m[2])]; want({ words: t }, `At the start: “${t}”`); });
+  on(`(?:(?:add|put|write|and|then) )?(?:end(?:ing|s)?|clos(?:e|ing)|finish|outro|last|pay-?off)(?: (?:it|words?|text|title|card|with|on|the|words|saying))*:? ${Q}|${Q} at the end`, (m) => { const t = held[+(m[1] || m[2])]; want({ end: t }, `At the end: “${t}”`); });
+  on(`(?:(?:add|put|write|with|show|change) )?(?:the )?(?:title|hook|words?|text|headline|start(?:s|ing)?|opening|intro|caption)(?: (?:it|words?|text|title|card|with|on|at|to|the|start|saying|that says))*:? ${Q}|${Q} at the (?:start|beginning)`, (m) => { const t = held[+(m[1] || m[2])]; want({ words: t }, `At the start: “${t}”`); });
   on(`no (?:title|words|text)|(?:remove|take out) the (?:title|words|text)`, () => want({ words: "", end: "" }, "No words"));
   on(`no (?:voice ?-?over|narrat(?:ion|or))|(?:remove|take out) the voice ?-?over`, () => want({ say: "" }, "No voice-over"));
 
